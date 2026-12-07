@@ -102,37 +102,36 @@
          hl-style   (get opts :highlight-style "fill:#fef08a,stroke:#ef4444,stroke-width:2px")
          node-label (get opts :node-label (fn [id data] (if (some? data) (str data) (if (keyword? id) (name id) (str id)))))
          edge-label (get opts :edge-label (fn [_ _ data] (when (some? data) (str data))))
-         lines      (transient [(str "graph " direction)])]
-     ;; Nodes
-     (doseq [[u data] nodes]
-       (let [mid (get id-map u)
-             lbl (node-label u data)]
-         (conj! lines (str "  " mid (wrap-shape shape lbl)))))
-     ;; Subgraphs
-     (doseq [{:keys [id label] sub-nodes :nodes} (:subgraphs opts)]
-       (conj! lines (str "  subgraph " (or id "cluster")
-                         (when label (str " [\"" (escape-mermaid label) "\"]"))))
-       (doseq [u sub-nodes]
-         (when-let [mid (get id-map u)]
-           (conj! lines (str "    " mid))))
-       (conj! lines "  end"))
-     ;; Edges
-     (doseq [[u v data] edges]
-       (let [mu  (get id-map u)
-             mv  (get id-map v)
-             hl? (edge-highlighted? hl-edges dir? u v)
-             lbl (edge-label u v data)
-             op  (cond
-                   (and dir? hl?)       "==>"
-                   dir?                 "-->"
-                   hl?                  "==="
-                   :else                "---")
-             seg (if (some? lbl)
-                   (str op "|\"" (escape-mermaid lbl) "\"|")
-                   op)]
-         (conj! lines (str "  " mu " " seg " " mv))))
-     ;; Node highlights
-     (doseq [u hl-nodes]
-       (when-let [mid (get id-map u)]
-         (conj! lines (str "  style " mid " " hl-style))))
-     (str/join "\n" (persistent! lines)))))
+         node-lines (for [[u data] nodes
+                          :let [mid (get id-map u)
+                                lbl (node-label u data)]]
+                      (str "  " mid (wrap-shape shape lbl)))
+         sub-lines  (mapcat
+                     (fn [{:keys [id label] sub-nodes :nodes}]
+                       (concat [(str "  subgraph " (or id "cluster")
+                                     (when label (str " [\"" (escape-mermaid label) "\"]")))]
+                               (keep (fn [u]
+                                       (when-let [mid (get id-map u)]
+                                         (str "    " mid)))
+                                     sub-nodes)
+                               ["  end"]))
+                     (:subgraphs opts))
+         edge-lines (for [[u v data] edges
+                          :let [mu  (get id-map u)
+                                mv  (get id-map v)
+                                hl? (edge-highlighted? hl-edges dir? u v)
+                                lbl (edge-label u v data)
+                                op  (cond
+                                      (and dir? hl?) "==>"
+                                      dir?           "-->"
+                                      hl?            "==="
+                                      :else          "---")
+                                seg (if (some? lbl)
+                                      (str op "|\"" (escape-mermaid lbl) "\"|")
+                                      op)]]
+                      (str "  " mu " " seg " " mv))
+         hl-lines   (keep (fn [u]
+                            (when-let [mid (get id-map u)]
+                              (str "  style " mid " " hl-style)))
+                          hl-nodes)]
+     (str/join "\n" (concat [(str "graph " direction)] node-lines sub-lines edge-lines hl-lines)))))

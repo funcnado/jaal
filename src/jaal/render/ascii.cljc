@@ -30,7 +30,7 @@
 
 (defn- v-wall?
   "True if a vertical wall exists to the left of cell `(r, c)` (r in 0..rows-1, c in 0..cols)."
-  [g rows cols r c]
+  [g _rows cols r c]
   (cond
     (or (zero? c) (= c cols)) true
     :else (not (model/has-edge? g (cell-id r (dec c) cols) (cell-id r c cols)))))
@@ -73,30 +73,29 @@
                          (= id goal-id)        " E "
                          (contains? path-set id) (str " " path-mark " ")
                          :else                 "   "))
-           lines     (transient [])]
-       (dotimes [r (inc rows)]
-         ;; Horizontal border row r
-         (let [h-row (apply str
-                            (for [c (range (inc cols))]
-                              (let [junc (if uni?
-                                           (unicode-junction graph rows cols r c)
-                                           "+")
-                                    seg  (when (< c cols)
-                                           (if (h-wall? graph rows cols r c)
-                                             h-seg
-                                             "   "))]
-                                (str junc seg))))]
-           (conj! lines h-row))
-         ;; Cell interior row r
-         (when (< r rows)
-           (let [c-row (apply str
+           lines     (mapcat
+                      (fn [r]
+                        (let [h-row (str/join
+                                     (for [c (range (inc cols))]
+                                       (let [junc (if uni?
+                                                    (unicode-junction graph rows cols r c)
+                                                    "+")
+                                             seg  (when (< c cols)
+                                                    (if (h-wall? graph rows cols r c)
+                                                      h-seg
+                                                      "   "))]
+                                         (str junc seg))))]
+                          (if (< r rows)
+                            [h-row
+                             (str/join
                               (for [c (range (inc cols))]
                                 (let [wall (if (v-wall? graph rows cols r c) v-bar " ")
                                       body (when (< c cols)
                                              (cell-str (cell-id r c cols)))]
                                   (str wall body))))]
-             (conj! lines c-row))))
-       (str/join "\n" (persistent! lines))))))
+                            [h-row])))
+                      (range (inc rows)))]
+       (str/join "\n" lines)))))
 
 ;; =============================================================================
 ;; 2D Grid & General Graph ASCII Renderers

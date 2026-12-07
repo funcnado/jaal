@@ -101,37 +101,34 @@
          edge-label (get opts :edge-label (fn [_ _ data] (when (some? data) (str data))))
          node-attrs (get opts :node-attrs (fn [_ _] {}))
          edge-attrs (get opts :edge-attrs (fn [_ _ _] {}))
-         lines      (transient [(str header " " (quote-id gname) " {")])]
-     ;; Top-level attributes
-     (when-let [rd (:rankdir opts)]
-       (conj! lines (str "  rankdir=\"" (escape-dot rd) "\";")))
-     (doseq [[k v] (:graph-attrs opts)]
-       (conj! lines (str "  " (name k) "=\"" (escape-dot v) "\";")))
-     ;; Optional subgraph clusters
-     (doseq [{:keys [id label attrs] sub-nodes :nodes} (:subgraphs opts)]
-       (conj! lines (str "  subgraph " (quote-id (or id "cluster_0")) " {"))
-       (when label
-         (conj! lines (str "    label=\"" (escape-dot label) "\";")))
-       (doseq [[k v] attrs]
-         (conj! lines (str "    " (name k) "=\"" (escape-dot v) "\";")))
-       (doseq [u sub-nodes]
-         (conj! lines (str "    " (quote-id u) ";")))
-       (conj! lines "  }"))
-     ;; Nodes
-     (doseq [[u data] nodes]
-       (let [lbl   (node-label u data)
-             base  (merge (when (some? lbl) {:label lbl}) (node-attrs u data))
-             final (if (contains? hl-nodes u)
-                     (merge {:color hl-color :style "filled" :fillcolor hl-color} base)
-                     base)]
-         (conj! lines (str "  " (quote-id u) (format-attrs final) ";"))))
-     ;; Edges
-     (doseq [[u v data] edges]
-       (let [lbl   (edge-label u v data)
-             base  (merge (when (some? lbl) {:label lbl}) (edge-attrs u v data))
-             final (if (edge-highlighted? hl-edges dir? u v)
-                     (merge {:color hl-color :penwidth "2.5"} base)
-                     base)]
-         (conj! lines (str "  " (quote-id u) conn (quote-id v) (format-attrs final) ";"))))
-     (conj! lines "}")
-     (str/join "\n" (persistent! lines)))))
+         top-lines  (concat [(str header " " (quote-id gname) " {")]
+                            (when-let [rd (:rankdir opts)]
+                              [(str "  rankdir=\"" (escape-dot rd) "\";")])
+                            (for [[k v] (:graph-attrs opts)]
+                              (str "  " (name k) "=\"" (escape-dot v) "\";")))
+         sub-lines  (mapcat
+                     (fn [{:keys [id label attrs] sub-nodes :nodes}]
+                       (concat [(str "  subgraph " (quote-id (or id "cluster_0")) " {")]
+                               (when label
+                                 [(str "    label=\"" (escape-dot label) "\";")])
+                               (for [[k v] attrs]
+                                 (str "    " (name k) "=\"" (escape-dot v) "\";"))
+                               (for [u sub-nodes]
+                                 (str "    " (quote-id u) ";"))
+                               ["  }"]))
+                     (:subgraphs opts))
+         node-lines (for [[u data] nodes
+                          :let [lbl   (node-label u data)
+                                base  (merge (when (some? lbl) {:label lbl}) (node-attrs u data))
+                                final (if (contains? hl-nodes u)
+                                        (merge {:color hl-color :style "filled" :fillcolor hl-color} base)
+                                        base)]]
+                      (str "  " (quote-id u) (format-attrs final) ";"))
+         edge-lines (for [[u v data] edges
+                          :let [lbl   (edge-label u v data)
+                                base  (merge (when (some? lbl) {:label lbl}) (edge-attrs u v data))
+                                final (if (edge-highlighted? hl-edges dir? u v)
+                                        (merge {:color hl-color :penwidth "2.5"} base)
+                                        base)]]
+                      (str "  " (quote-id u) conn (quote-id v) (format-attrs final) ";"))]
+     (str/join "\n" (concat top-lines sub-lines node-lines edge-lines ["}"])))))

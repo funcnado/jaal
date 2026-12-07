@@ -47,33 +47,32 @@
          edgedef    (if (model/directed? g) "directed" "undirected")
          node-label (get opts :node-label (fn [_ data] (when (some? data) (str data))))
          edge-value (get opts :edge-value (fn [_ _ data] (when (some? data) (str data))))
-         lines      (transient
-                     ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
-                      "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">"
-                      "  <key id=\"label\" for=\"node\" attr.name=\"label\" attr.type=\"string\"/>"
-                      "  <key id=\"weight\" for=\"edge\" attr.name=\"weight\" attr.type=\"double\"/>"
-                      (str "  <graph id=\"" (xml-escape gid) "\" edgedefault=\"" edgedef "\">")])]
-     (doseq [[u data] (:nodes g)]
-       (let [lbl (node-label u data)]
-         (if (some? lbl)
-           (do
-             (conj! lines (str "    <node id=\"" (xml-escape u) "\">"))
-             (conj! lines (str "      <data key=\"label\">" (xml-escape lbl) "</data>"))
-             (conj! lines "    </node>"))
-           (conj! lines (str "    <node id=\"" (xml-escape u) "\"/>")))))
-     (doseq [[idx [u v data]] (map-indexed vector (io-list/to-edge-list g))]
-       (let [ev (edge-value u v data)]
-         (if (some? ev)
-           (do
-             (conj! lines (str "    <edge id=\"e" idx "\" source=\"" (xml-escape u)
-                               "\" target=\"" (xml-escape v) "\">"))
-             (conj! lines (str "      <data key=\"weight\">" (xml-escape ev) "</data>"))
-             (conj! lines "    </edge>"))
-           (conj! lines (str "    <edge id=\"e" idx "\" source=\"" (xml-escape u)
-                             "\" target=\"" (xml-escape v) "\"/>")))))
-     (conj! lines "  </graph>")
-     (conj! lines "</graphml>")
-     (str/join "\n" (persistent! lines)))))
+         header     ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                     "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">"
+                     "  <key id=\"label\" for=\"node\" attr.name=\"label\" attr.type=\"string\"/>"
+                     "  <key id=\"weight\" for=\"edge\" attr.name=\"weight\" attr.type=\"double\"/>"
+                     (str "  <graph id=\"" (xml-escape gid) "\" edgedefault=\"" edgedef "\">")]
+         node-lines (mapcat
+                     (fn [[u data]]
+                       (let [lbl (node-label u data)]
+                         (if (some? lbl)
+                           [(str "    <node id=\"" (xml-escape u) "\">")
+                            (str "      <data key=\"label\">" (xml-escape lbl) "</data>")
+                            "    </node>"]
+                           [(str "    <node id=\"" (xml-escape u) "\"/>")])))
+                     (:nodes g))
+         edge-lines (mapcat
+                     (fn [[idx [u v data]]]
+                       (let [ev (edge-value u v data)]
+                         (if (some? ev)
+                           [(str "    <edge id=\"e" idx "\" source=\"" (xml-escape u)
+                                 "\" target=\"" (xml-escape v) "\">")
+                            (str "      <data key=\"weight\">" (xml-escape ev) "</data>")
+                            "    </edge>"]
+                           [(str "    <edge id=\"e" idx "\" source=\"" (xml-escape u)
+                                 "\" target=\"" (xml-escape v) "\"/>")])))
+                     (map-indexed vector (io-list/to-edge-list g)))]
+     (str/join "\n" (concat header node-lines edge-lines ["  </graph>" "</graphml>"])))))
 
 ;; =============================================================================
 ;; Pure .cljc GraphML Parser
@@ -95,16 +94,15 @@
 
 (defn- parse-scalar
   [s]
-  (cond
-    (re-matches #"-?\d+" s)
+  (condp re-matches s
+    #"-?\d+"
     #?(:clj  (Long/parseLong s)
        :cljs (js/parseInt s 10))
 
-    (re-matches #"-?\d+\.\d+" s)
+    #"-?\d+\.\d+"
     #?(:clj  (Double/parseDouble s)
        :cljs (js/parseFloat s))
 
-    :else
     s))
 
 (defn parse
