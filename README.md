@@ -47,7 +47,11 @@ clojure -M:test
 clojure -M:test --focus :unit
 clojure -M:test --focus :pbt
 
-# Start REPL with dev tools (Portal, Criterium, zprint)
+# Check / fix formatting
+clojure -M:format check
+clojure -M:format fix
+
+# Start REPL with dev tools (Portal, Criterium)
 clj -M:dev
 
 # Build JAR
