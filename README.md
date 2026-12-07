@@ -119,6 +119,10 @@ bb test:unit
 clojure -M:format check
 clojure -M:format fix
 
+# Static analysis & idiomatic style linting
+clojure -M:lint
+clojure -M:splint
+
 # Generate test coverage report
 clojure -M:coverage
 

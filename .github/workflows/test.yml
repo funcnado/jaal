@@ -41,6 +41,12 @@ jobs:
       - name: Check formatting
         run: clojure -M:format check
 
+      - name: Lint (clj-kondo)
+        run: clojure -M:lint
+
+      - name: Style lint (splint)
+        run: clojure -M:splint
+
       - name: Run tests
         run: clojure -M:test
 

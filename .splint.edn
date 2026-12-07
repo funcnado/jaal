@@ -1,0 +1,2 @@
+{style/eq-zero {:excludes ["test"]}
+ style/redundant-nested-call {:excludes ["test/jaal/pbt/hll_pbt_test.cljc"]}}
