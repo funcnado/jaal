@@ -1,0 +1,41 @@
+(ns jaal.core
+  "Public entry point for the Jaal graph library."
+  (:require [jaal.model :as model]))
+
+(def new-graph model/new-graph)
+(def directed model/directed)
+(def undirected model/undirected)
+(def directed? model/directed?)
+(def undirected? model/undirected?)
+
+(def add-node model/add-node)
+(def remove-node model/remove-node)
+(def add-edge model/add-edge)
+(def add-edge-ensure model/add-edge-ensure)
+(def add-edge-with model/add-edge-with)
+(def add-edge-with-combine model/add-edge-with-combine)
+(def add-edges model/add-edges)
+(def remove-edge model/remove-edge)
+
+(def has-node? model/has-node?)
+(def has-edge? model/has-edge?)
+(def node-data model/node-data)
+(def edge-data model/edge-data)
+
+(def nodes model/nodes)
+(def out-edges model/out-edges)
+(def in-edges model/in-edges)
+(def successors model/successors)
+(def predecessors model/predecessors)
+(def neighbors model/neighbors)
+(def successor-ids model/successor-ids)
+(def predecessor-ids model/predecessor-ids)
+(def neighbor-ids model/neighbor-ids)
+(def out-degree model/out-degree)
+(def in-degree model/in-degree)
+(def order model/order)
+(def node-count model/node-count)
+(def edge-count model/edge-count)
+
+(def transpose model/transpose)
+(def from-edges model/from-edges)
