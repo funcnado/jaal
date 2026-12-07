@@ -5,7 +5,7 @@
 > 1. net, web, network, mesh
 > 2. intricate lattice, interlocking pattern
 
-A comprehensive, pure-functional graph algorithm library for Clojure and ClojureScript (`.cljc`), inspired by [Yog](https://github.com/code-shoily/yog).
+A comprehensive, pure-functional graph algorithm library for Clojure and ClojureScript (`.cljc`), inspired by [YogEx](https://github.com/code-shoily/yog_ex).
 
 ## Design Goals
 
@@ -61,12 +61,14 @@ clojure -T:build jar
 ## Roadmap
 
 - [x] Core graph model (directed/undirected, dual adjacency maps, O(1) transpose)
-- [ ] Traversal & Pathfinding (BFS, DFS, Dijkstra, A*, Bellman-Ford, Floyd-Warshall, Johnson's)
-- [ ] Connectivity & Structure (Tarjan/Kosaraju SCCs, bridges, articulation points, MST)
-- [ ] DAG wrapper & routines (topological sort, longest path / critical path)
-- [ ] Network Flow & Matching (Edmonds-Karp, Network Simplex, Stoer-Wagner, Gale-Shapley)
-- [ ] Network Analysis & Community Detection (PageRank, centrality, Louvain, Leiden)
-- [ ] Generators & Visualization (classic/random graphs, Mermaid, DOT, Unicode grids)
+- [ ] Traversal & Pathfinding (BFS, DFS, Dijkstra, A*, Bellman-Ford, Floyd-Warshall, Johnson's, implicit search)
+- [ ] Connectivity & Structure (Tarjan/Kosaraju SCCs, bridges, articulation points, K-core, MST, HyperLogLog reachability)
+- [ ] Graph Operations (union, intersection, difference, Cartesian product, power, isomorphism)
+- [ ] DAG & MultiGraph models (acyclicity-enforced DAG + critical path, parallel-edge MultiGraph)
+- [ ] Network Flow & Matching (Edmonds-Karp, Dinic, Push-Relabel, Network Simplex, Stoer-Wagner, Gale-Shapley)
+- [ ] Network Analysis & Community Detection (PageRank, centrality, Louvain, Leiden, Infomap, Walktrap)
+- [ ] Generators, Mazes & Layouts (classic/SBM/R-MAT generators, maze generation, 2D spring/Barnes-Hut/Tutte/shell layouts)
+- [ ] I/O, Visualization & Interop (Mermaid, DOT, ASCII/Unicode, GraphML/JSON/TGF/Pajek, optional Loom/Ubergraph interop)
 
 ## License
 
