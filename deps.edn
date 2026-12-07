@@ -1,14 +1,18 @@
 {:paths ["src"]
  :deps  {org.clojure/clojure {:mvn/version "1.12.2"}}
  :aliases
- {:dev    {:extra-paths ["test"]
-           :extra-deps  {djblue/portal       {:mvn/version "0.58.5"}
-                         criterium/criterium {:mvn/version "0.4.6"}}}
-  :format {:deps      {dev.weavejester/cljfmt {:mvn/version "0.13.0"}}
-           :main-opts ["-m" "cljfmt.main"]}
-  :test   {:extra-paths ["test"]
-           :extra-deps  {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
-                         org.clojure/test.check {:mvn/version "1.1.1"}}
-           :main-opts   ["-m" "kaocha.runner"]}
-  :build  {:deps       {io.github.clojure/tools.build {:mvn/version "0.10.6"}}
-           :ns-default build}}}
+ {:dev      {:extra-paths ["test"]
+             :extra-deps  {djblue/portal       {:mvn/version "0.58.5"}
+                           criterium/criterium {:mvn/version "0.4.6"}}}
+  :format   {:deps      {dev.weavejester/cljfmt {:mvn/version "0.13.0"}}
+             :main-opts ["-m" "cljfmt.main"]}
+  :test     {:extra-paths ["test"]
+             :extra-deps  {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
+                           org.clojure/test.check {:mvn/version "1.1.1"}}
+             :main-opts   ["-m" "kaocha.runner"]}
+  :coverage {:extra-paths ["test"]
+             :extra-deps  {cloverage/cloverage    {:mvn/version "1.2.4"}
+                           org.clojure/test.check {:mvn/version "1.1.1"}}
+             :main-opts   ["-m" "cloverage.coverage" "--no-html" "--summary" "-p" "src" "-s" "test"]}
+  :build    {:deps       {io.github.clojure/tools.build {:mvn/version "0.10.6"}}
+             :ns-default build}}}

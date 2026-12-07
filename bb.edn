@@ -1,0 +1,23 @@
+{:paths ["src" "test"]
+ :tasks
+ {:requires ([babashka.fs :as fs]
+             [clojure.string :as str]
+             [clojure.test :as t])
+
+  test:unit
+  {:doc "Run all unit tests on Babashka"
+   :task (let [test-syms (->> (fs/glob "test/jaal" "**_test.cljc")
+                              (remove (fn [p] (str/includes? (str p) "/pbt/")))
+                              (map (fn [p]
+                                     (-> (str p)
+                                         (str/replace (re-pattern "^test/") "")
+                                         (str/replace (re-pattern "\\.cljc$") "")
+                                         (str/replace "/" ".")
+                                         (str/replace "_" "-")
+                                         symbol)))
+                              sort)]
+           (doseq [sym test-syms]
+             (require sym))
+           (let [{:keys [fail error]} (apply t/run-tests test-syms)]
+             (when (pos? (+ fail error))
+               (System/exit 1))))}}}

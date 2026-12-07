@@ -43,3 +43,17 @@ jobs:
 
       - name: Run tests
         run: clojure -M:test
+
+  babashka:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Babashka
+        uses: DeLaGuardo/setup-clojure@12.5
+        with:
+          bb: latest
+
+      - name: Run Babashka unit tests
+        run: bb test:unit

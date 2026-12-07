@@ -20,7 +20,13 @@
                 :scm       {:url                 "https://github.com/funcnado/jaal"
                             :connection          "scm:git:git://github.com/funcnado/jaal.git"
                             :developerConnection "scm:git:ssh://git@github.com/funcnado/jaal.git"
-                            :tag                 (str "v" version)}})
+                            :tag                 (str "v" version)}
+                :pom-data  [[:description "A zero-dependency, pure-functional graph and network analysis library for Clojure, ClojureScript, and Babashka."]
+                            [:url "https://github.com/funcnado/jaal"]
+                            [:licenses
+                             [:license
+                              [:name "MIT License"]
+                              [:url "https://opensource.org/licenses/MIT"]]]]})
   (b/copy-dir {:src-dirs   ["src"]
                :target-dir class-dir})
   (b/jar {:class-dir class-dir
