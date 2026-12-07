@@ -9,7 +9,7 @@ classes/
 .idea/
 *.iml
 .vscode/
-.lsp/.cache/
-.clj-kondo/.cache/
+.lsp/
+.clj-kondo/
 .calva/
 docs/
