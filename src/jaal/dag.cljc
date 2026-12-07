@@ -1,0 +1,200 @@
+(ns jaal.dag
+  "Acyclicity-enforced Directed Acyclic Graph (`DAG`) model and unified facade
+   for DAG algorithms.
+
+   Wraps a directed `jaal.model/Graph` and enforces acyclicity on construction
+   and every edge insertion, providing O(1) `to-graph` unwrapping."
+  (:refer-clojure :exclude [ancestors descendants])
+  (:require [jaal.dag.algorithm :as alg]
+            [jaal.internal.queue :as q]
+            [jaal.model :as model]
+            [jaal.property.cyclicity :as cyc]))
+
+(defrecord DAG [graph])
+
+(defn dag?
+  "Returns `true` if `x` is a `DAG`."
+  [x]
+  (instance? DAG x))
+
+(defn- ensure-dag!
+  [x]
+  (when-not (dag? x)
+    (throw (ex-info (str "Expected a jaal.dag.DAG, got: " (pr-str x))
+                    {:value x}))))
+
+(defn new-dag
+  "Creates a new empty `DAG`. O(1)."
+  []
+  (->DAG (model/directed)))
+
+(defn to-graph
+  "Unwraps `dag` into its underlying directed `Graph` in O(1) time."
+  [dag]
+  (ensure-dag! dag)
+  (:graph dag))
+
+(defn from-graph
+  "Creates a `DAG` from directed `Graph` `g` if it is acyclic; returns `nil` if
+   `g` is undirected or contains a cycle. O(V + E)."
+  [g]
+  (when (and (model/directed? g) (cyc/acyclic? g))
+    (->DAG g)))
+
+(defn from-graph!
+  "Like `from-graph`, but throws `ex-info` if `g` is undirected or cyclic."
+  [g]
+  (or (from-graph g)
+      (throw (ex-info (if (model/undirected? g)
+                        "Cannot create DAG from an undirected graph"
+                        "Cannot create DAG from a graph containing cycles")
+                      {:reason (if (model/undirected? g) :undirected :cycle-detected)}))))
+
+(defn from-edges
+  "Creates a `DAG` from a sequence of `[from to]` or `[from to weight]` tuples
+   (default weight `1`). Returns `nil` if the edges form a cycle. O(V + E)."
+  ([edges]
+   (from-edges edges 1))
+  ([edges default-weight]
+   (let [g (reduce (fn [acc e]
+                     (let [[u v w] e]
+                       (model/add-edge-ensure acc u v (if (= 3 (count e)) w default-weight) nil)))
+                   (model/directed)
+                   edges)]
+     (from-graph g))))
+
+(defn from-edges!
+  "Like `from-edges`, but throws `ex-info` if the edges form a cycle."
+  ([edges]
+   (from-edges! edges 1))
+  ([edges default-weight]
+   (or (from-edges edges default-weight)
+       (throw (ex-info "Cannot create DAG from edges containing cycles"
+                       {:reason :cycle-detected})))))
+
+;; =============================================================================
+;; Modification (Acyclicity Preserved)
+;; =============================================================================
+
+(defn- reachable?
+  [g from target]
+  (if-not (and (model/has-node? g from) (model/has-node? g target))
+    false
+    (loop [frontier (q/enqueue q/empty-queue from)
+           visited  #{from}]
+      (if-let [[u rest-q] (q/dequeue frontier)]
+        (if (= u target)
+          true
+          (let [[q' v' hit?]
+                (reduce (fn [[qa va _] nb]
+                          (cond
+                            (= nb target)    (reduced [qa va true])
+                            (contains? va nb) [qa va false]
+                            :else            [(q/enqueue qa nb) (conj va nb) false]))
+                        [rest-q visited false]
+                        (keys (get-in g [:out-edges u])))]
+            (if hit?
+              true
+              (recur q' v'))))
+        false))))
+
+(defn add-node
+  "Adds node `id` (with optional `data`, default `nil`) to `dag`. Infallible, O(1)."
+  ([dag id]
+   (add-node dag id nil))
+  ([dag id data]
+   (ensure-dag! dag)
+   (->DAG (model/add-node (:graph dag) id data))))
+
+(defn remove-node
+  "Removes node `id` and all incident edges from `dag`. Infallible, O(deg(v))."
+  [dag id]
+  (ensure-dag! dag)
+  (->DAG (model/remove-node (:graph dag) id)))
+
+(defn remove-edge
+  "Removes edge `from -> to` from `dag`. Infallible, O(1)."
+  [dag from to]
+  (ensure-dag! dag)
+  (->DAG (model/remove-edge (:graph dag) from to)))
+
+(defn add-edge
+  "Adds directed edge `from -> to` (default weight `1`) to `dag`, auto-ensuring
+   endpoint nodes. Returns updated `DAG`, or `nil` if the edge would create a
+   cycle (including self-loops). O(V + E)."
+  ([dag from to]
+   (add-edge dag from to 1))
+  ([dag from to weight]
+   (ensure-dag! dag)
+   (let [g (:graph dag)]
+     (when-not (or (= from to) (reachable? g to from))
+       (->DAG (model/add-edge-ensure g from to weight nil))))))
+
+(defn add-edge!
+  "Like `add-edge`, but throws `ex-info` if adding `from -> to` creates a cycle."
+  ([dag from to]
+   (add-edge! dag from to 1))
+  ([dag from to weight]
+   (or (add-edge dag from to weight)
+       (throw (ex-info (str "Cycle detected when adding edge " (pr-str from) " -> " (pr-str to))
+                       {:reason :cycle-detected :from from :to to})))))
+
+(defn add-edges
+  "Adds a sequence of `[from to]` or `[from to weight]` edges to `dag`.
+   Returns updated `DAG`, or `nil` if any edge would introduce a cycle."
+  [dag edges]
+  (ensure-dag! dag)
+  (reduce (fn [acc e]
+            (let [[u v w] e
+                  nxt     (if (= 3 (count e))
+                            (add-edge acc u v w)
+                            (add-edge acc u v))]
+              (if nxt nxt (reduced nil))))
+          dag
+          edges))
+
+(defn add-edges!
+  "Like `add-edges`, but throws `ex-info` on cycle detection."
+  [dag edges]
+  (ensure-dag! dag)
+  (reduce (fn [acc e]
+            (let [[u v w] e]
+              (if (= 3 (count e))
+                (add-edge! acc u v w)
+                (add-edge! acc u v))))
+          dag
+          edges))
+
+;; =============================================================================
+;; Queries (O(1) / O(deg) Delegation to Underlying Graph)
+;; =============================================================================
+
+(defn has-node? [dag id] (model/has-node? (to-graph dag) id))
+(defn has-edge? [dag u v] (model/has-edge? (to-graph dag) u v))
+(defn node-data [dag id] (model/node-data (to-graph dag) id))
+(defn edge-data [dag u v] (model/edge-data (to-graph dag) u v))
+(defn nodes [dag] (model/nodes (to-graph dag)))
+(defn order [dag] (model/order (to-graph dag)))
+(defn edge-count [dag] (model/edge-count (to-graph dag)))
+(defn in-degree [dag id] (model/in-degree (to-graph dag) id))
+(defn out-degree [dag id] (model/out-degree (to-graph dag) id))
+(defn successors [dag id] (model/successors (to-graph dag) id))
+(defn predecessors [dag id] (model/predecessors (to-graph dag) id))
+(defn successor-ids [dag id] (model/successor-ids (to-graph dag) id))
+(defn predecessor-ids [dag id] (model/predecessor-ids (to-graph dag) id))
+
+;; =============================================================================
+;; DAG Algorithm Re-exports
+;; =============================================================================
+
+(def topological-sort alg/topological-sort)
+(def topological-generations alg/topological-generations)
+(def longest-path alg/longest-path)
+(def shortest-path alg/shortest-path)
+(def single-source-distances alg/single-source-distances)
+(def sources alg/sources)
+(def sinks alg/sinks)
+(def ancestors alg/ancestors)
+(def descendants alg/descendants)
+(def path-count alg/path-count)
+(def lowest-common-ancestors alg/lowest-common-ancestors)
