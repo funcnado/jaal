@@ -1,0 +1,15 @@
+.cpcache/
+target/
+classes/
+*.jar
+*.class
+.nrepl-port
+.prepl-port
+.envrc
+.idea/
+*.iml
+.vscode/
+.lsp/.cache/
+.clj-kondo/.cache/
+.calva/
+docs/
