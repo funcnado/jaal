@@ -58,7 +58,7 @@
                           :else
                           (recur (conj (rest call-stk) [u par rest-nbrs children])
                                  tm ds
-                                 (assoc lw u (min (get lw u) (get ds v)))
+                                 (update lw u min (get ds v))
                                  brs aps)))
                       ;; Finished exploring u: propagate low[u] to parent and check bridge/AP
                       (let [rest-call (rest call-stk)]
@@ -67,7 +67,7 @@
                             (recur rest-call tm ds lw brs aps'))
                           (let [low-u       (get lw u)
                                 disc-par    (get ds par)
-                                lw'         (assoc lw par (min (get lw par) low-u))
+                                lw'         (update lw par min low-u)
                                 brs'        (if (> low-u disc-par) (conj! brs [par u]) brs)
                                 ;; Only mark non-root parent as AP here; root handled when root pops
                                 par-is-root (= par root)

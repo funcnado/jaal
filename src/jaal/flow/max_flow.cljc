@@ -71,7 +71,7 @@
   [res source sink zero cmp]
   (loop [frontier (q/enqueue q/empty-queue [source ::inf])
          parents  {source ::root}]
-    (if-let [[[u flow] rest-q] (q/dequeue frontier)]
+    (when-let [[[u flow] rest-q] (q/dequeue frontier)]
       (if (= u sink)
         {:parents parents :bottleneck flow}
         (let [[q' p' hit]
@@ -90,8 +90,7 @@
                (get res u {}))]
           (if (some? hit)
             hit
-            (recur q' p'))))
-      nil)))
+            (recur q' p')))))))
 
 (defn edmonds-karp
   "Computes maximum flow from `source` to `sink` using Edmonds-Karp (BFS

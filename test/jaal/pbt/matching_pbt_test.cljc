@@ -42,7 +42,7 @@
   [g]
   (let [edges (vec (for [[u nbrs] (:out-edges g)
                          v        (keys nbrs)
-                         :when    (< (compare u v) 0)]
+                         :when    (neg? (compare u v))]
                      [u v]))
         m     (count edges)]
     (letfn [(dfs [idx used cur]

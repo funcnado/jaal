@@ -64,7 +64,7 @@
               k-u-cur         (get c-wts cur-c 0.0)
               cur-score       (- k-u-cur (* gamma (/ (* tot-cur-without ku) two-m)))
               [best-c _]      (reduce-kv
-                               (fn [[bc bd :as best] cand-c k-u-cand]
+                               (fn [[_bc bd :as best] cand-c k-u-cand]
                                  (if (= cand-c cur-c)
                                    best
                                    (let [tot-cand (get comm-tot cand-c 0.0)
@@ -111,39 +111,39 @@
                                     (if (and (not= v u) (contains? s-set v)) (+ acc w) acc))
                                   0.0
                                   (get adj u))]
-            (>= w-in-s (* gamma (/ (* ku (- vol-s ku)) two-m)))))]
-    (let [[ref-asgn _ _]
-          (reduce
-           (fn [[rm vm cm :as state] u]
-             (let [cu (get rm u)]
-               ;; Only consider singleton refined communities that are well-connected in S
-               (if (and (= 1 (get cm cu)) (well-conn-node? u))
-                 (let [ku      (get degs u)
-                       ;; Candidate neighboring refined communities T inside S with positive edge weight
-                       c-wts   (reduce-kv (fn [acc v w]
-                                            (if (and (not= v u) (contains? s-set v))
-                                              (update acc (get rm v) (fnil + 0.0) w)
-                                              acc))
-                                          {}
-                                          (get adj u))
-                       [best-c _]
-                       (reduce-kv (fn [[bc bd :as best] tc w-u-t]
-                                    (if (= tc cu)
-                                      best
-                                      (let [vt   (get vm tc 0.0)
-                                            gain (- w-u-t (* gamma (/ (* ku vt) two-m)))]
-                                        (if (> gain bd) [tc gain] best))))
-                                  [cu 0.0]
-                                  c-wts)]
-                   (if (not= best-c cu)
-                     [(assoc rm u best-c)
-                      (-> vm (dissoc cu) (update best-c + ku))
-                      (-> cm (dissoc cu) (update best-c inc))]
-                     state))
-                 state)))
-           [init-ref init-vol init-cnt]
-           order)]
-      [ref-asgn (+ start-cid (count order)) st1])))
+            (>= w-in-s (* gamma (/ (* ku (- vol-s ku)) two-m)))))
+        [ref-asgn _ _]
+        (reduce
+         (fn [[rm vm cm :as state] u]
+           (let [cu (get rm u)]
+             ;; Only consider singleton refined communities that are well-connected in S
+             (if (and (= 1 (get cm cu)) (well-conn-node? u))
+               (let [ku      (get degs u)
+                     ;; Candidate neighboring refined communities T inside S with positive edge weight
+                     c-wts   (reduce-kv (fn [acc v w]
+                                          (if (and (not= v u) (contains? s-set v))
+                                            (update acc (get rm v) (fnil + 0.0) w)
+                                            acc))
+                                        {}
+                                        (get adj u))
+                     [best-c _]
+                     (reduce-kv (fn [[_bc bd :as best] tc w-u-t]
+                                  (if (= tc cu)
+                                    best
+                                    (let [vt   (get vm tc 0.0)
+                                          gain (- w-u-t (* gamma (/ (* ku vt) two-m)))]
+                                      (if (> gain bd) [tc gain] best))))
+                                [cu 0.0]
+                                c-wts)]
+                 (if (not= best-c cu)
+                   [(assoc rm u best-c)
+                    (-> vm (dissoc cu) (update best-c + ku))
+                    (-> cm (dissoc cu) (update best-c inc))]
+                   state))
+               state)))
+         [init-ref init-vol init-cnt]
+         order)]
+    [ref-asgn (+ start-cid (count order)) st1]))
 
 (defn- refine-partition
   [adj degs two-m gamma coarse-asgn st]

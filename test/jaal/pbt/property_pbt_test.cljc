@@ -57,27 +57,26 @@
 (defn- edge-multiset
   "Canonical edge multiset `{edge-key count}` for verifying Eulerian walks."
   [g]
-  (let [undir? (jaal/undirected? g)]
-    (if undir?
-      (loop [entries (seq (:out-edges g))
-             seen    #{}
-             acc     {}]
-        (if-let [[u nbrs] (first entries)]
-          (let [[s' a'] (reduce (fn [[s a] v]
-                                  (let [k (hash-set u v)]
-                                    (if (contains? s k)
-                                      [s a]
-                                      [(conj s k) (update a k (fnil inc 0))])))
-                                [seen acc]
-                                (keys nbrs))]
-            (recur (next entries) s' a'))
-          acc))
-      (reduce-kv (fn [acc u nbrs]
-                   (reduce (fn [a v] (update a [u v] (fnil inc 0)))
-                           acc
-                           (keys nbrs)))
-                 {}
-                 (:out-edges g)))))
+  (if (jaal/undirected? g)
+    (loop [entries (seq (:out-edges g))
+           seen    #{}
+           acc     {}]
+      (if-let [[u nbrs] (first entries)]
+        (let [[s' a'] (reduce (fn [[s a] v]
+                                (let [k (hash-set u v)]
+                                  (if (contains? s k)
+                                    [s a]
+                                    [(conj s k) (update a k (fnil inc 0))])))
+                              [seen acc]
+                              (keys nbrs))]
+          (recur (next entries) s' a'))
+        acc))
+    (reduce-kv (fn [acc u nbrs]
+                 (reduce (fn [a v] (update a [u v] (fnil inc 0)))
+                         acc
+                         (keys nbrs)))
+               {}
+               (:out-edges g))))
 
 (defn- walk-edge-multiset
   [undir? walk]

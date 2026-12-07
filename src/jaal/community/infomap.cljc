@@ -4,8 +4,7 @@
   (:require [clojure.math :as math]
             [jaal.centrality :as centrality]
             [jaal.community.metrics :as metrics]
-            [jaal.internal.rng :as rng]
-            [jaal.model :as model]))
+            [jaal.internal.rng :as rng]))
 
 (defn- init-rng
   [opts]
@@ -18,7 +17,7 @@
 (defn- plogp
   [p]
   (if (> p 1e-15)
-    (* p (* (math/log p) inv-ln2))
+    (* p (math/log p) inv-ln2)
     0.0))
 
 (defn- build-flow-graph
@@ -53,7 +52,7 @@
         sum-p-log-p (reduce (fn [s u] (+ s (plogp (get pr u 0.0)))) 0.0 nodes)
         [q-total sum-q-log-q sum-pc-log-pc]
         (reduce-kv
-         (fn [[qt sq spc] cid members]
+         (fn [[qt sq spc] _cid members]
            (let [m-set  (set members)
                  sz     (double (count members))
                  p-sum  (reduce (fn [s u] (+ s (get pr u 0.0))) 0.0 members)
@@ -131,7 +130,7 @@
                         (if (empty? cands)
                           [am best-L mv?]
                           (let [[bc bL]
-                                (reduce (fn [[best-c min-L :as acc] cand-c]
+                                (reduce (fn [[_best-c min-L :as acc] cand-c]
                                           (let [cand-L (map-equation nodes pr flows tau (assoc am u cand-c))]
                                             (if (< cand-L (- min-L tol))
                                               [cand-c cand-L]

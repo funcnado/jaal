@@ -24,29 +24,27 @@
     (if-let [start (first remaining)]
       (if (contains? colors start)
         (recur (rest remaining) colors)
-        (let [comp-colors
-              (loop [frontier (q/enqueue q/empty-queue start)
-                     cols     (assoc colors start 0)]
-                (if-let [[u rest-q] (q/dequeue frontier)]
-                  (let [cu  (get cols u)
-                        ncu (- 1 cu)
-                        [q' c' ok?]
-                        (reduce (fn [[qa ca ok] v]
-                                  (if-not ok
-                                    (reduced [qa ca false])
-                                    (if (contains? ca v)
-                                      (if (= (get ca v) cu)
-                                        (reduced [qa ca false])
-                                        [qa ca true])
-                                      [(q/enqueue qa v) (assoc ca v ncu) true])))
-                                [rest-q cols true]
-                                (undirected-neighbors g u))]
-                    (if ok?
-                      (recur q' c')
-                      nil))
-                  cols))]
-          (when comp-colors
-            (recur (rest remaining) comp-colors))))
+        (when-let [comp-colors
+                   (loop [frontier (q/enqueue q/empty-queue start)
+                          cols     (assoc colors start 0)]
+                     (if-let [[u rest-q] (q/dequeue frontier)]
+                       (let [cu  (get cols u)
+                             ncu (- 1 cu)
+                             [q' c' ok?]
+                             (reduce (fn [[qa ca ok] v]
+                                       (if-not ok
+                                         (reduced [qa ca false])
+                                         (if (contains? ca v)
+                                           (if (= (get ca v) cu)
+                                             (reduced [qa ca false])
+                                             [qa ca true])
+                                           [(q/enqueue qa v) (assoc ca v ncu) true])))
+                                     [rest-q cols true]
+                                     (undirected-neighbors g u))]
+                         (when ok?
+                           (recur q' c')))
+                       cols))]
+          (recur (rest remaining) comp-colors)))
       colors)))
 
 (defn partition

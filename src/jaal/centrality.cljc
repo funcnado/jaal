@@ -39,10 +39,9 @@
        (zipmap nodes (repeat 0.0))
        (reduce (fn [acc u]
                  (let [cnt (cond
-                             undir?         (model/out-degree g u)
-                             (= mode :out)  (model/out-degree g u)
-                             (= mode :in)   (model/in-degree g u)
-                             :else          (+ (model/in-degree g u) (model/out-degree g u)))]
+                             (or undir? (= mode :out)) (model/out-degree g u)
+                             (= mode :in)              (model/in-degree g u)
+                             :else                     (+ (model/in-degree g u) (model/out-degree g u)))]
                    (assoc acc u (/ (double cnt) denom))))
                {}
                nodes)))))
@@ -82,10 +81,9 @@
                                             0.0
                                             dists)
                        score     (cond
-                                   (or (<= reachable 1) (<= total-d 0.0))
-                                   0.0
-
-                                   (and (< reachable n) (not wf?))
+                                   (or (<= reachable 1)
+                                       (<= total-d 0.0)
+                                       (and (< reachable n) (not wf?)))
                                    0.0
 
                                    (< reachable n)

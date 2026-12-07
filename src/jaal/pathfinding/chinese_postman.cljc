@@ -148,8 +148,8 @@
     (let [edges        (unique-undirected-edges g)
           orig-weight  (reduce + 0 (map #(nth % 2) edges))
           base-adj     (reduce (fn [acc [u v _]] (add-multi-edge acc u v)) {} edges)
-          start-node   (first (first edges))
-          odd-vertices (vec (filter #(odd? (undirected-degree g %)) (keys (:nodes g))))]
+          start-node   (ffirst edges)
+          odd-vertices (filterv #(odd? (undirected-degree g %)) (keys (:nodes g)))]
       (if (empty? odd-vertices)
         (path/make-path (hierholzer-circuit base-adj start-node) orig-weight)
         (let [k          (count odd-vertices)

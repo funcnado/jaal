@@ -2,7 +2,7 @@
   "Edge-ID indexed multigraph model supporting parallel edges and self-loops on
    both directed and undirected graphs, plus deterministic collapse to simple
    `jaal.model/Graph`."
-  (:require [clojure.set :as cset]
+  (:require [clojure.set :as set]
             [jaal.model :as model]))
 
 (defrecord MultiGraph [kind nodes edges out-edge-ids in-edge-ids next-edge-id])
@@ -135,8 +135,8 @@
   "Removes node `id` and all incident edges from `mg`. O(deg(v))."
   [mg id]
   (ensure-multigraph! mg)
-  (let [eids (cset/union (get-in mg [:out-edge-ids id] #{})
-                         (get-in mg [:in-edge-ids id] #{}))
+  (let [eids (set/union (get-in mg [:out-edge-ids id] #{})
+                        (get-in mg [:in-edge-ids id] #{}))
         mg1  (reduce remove-edge-raw mg eids)]
     (->MultiGraph (:kind mg1)
                   (dissoc (:nodes mg1) id)

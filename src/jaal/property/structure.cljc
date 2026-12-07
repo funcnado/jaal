@@ -194,8 +194,8 @@
   (let [pos (zipmap mcs-order (range))]
     (every? (fn [v]
               (let [pv      (get pos v)
-                    earlier (vec (filter (fn [u] (and (not= u v) (< (get pos u) pv)))
-                                         (keys (get-in g [:out-edges v]))))
+                    earlier (filterv (fn [u] (and (not= u v) (< (get pos u) pv)))
+                                     (keys (get-in g [:out-edges v])))
                     k       (count earlier)]
                 ;; Linear-time check: if `u-last` is the latest earlier neighbor,
                 ;; checking all pairs in `earlier` is exact (or checking u-last's

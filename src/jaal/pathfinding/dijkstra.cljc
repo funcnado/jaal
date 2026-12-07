@@ -92,7 +92,7 @@
                 caps     {from ::inf}
                 parents  {}
                 settled  #{}]
-           (if-let [[[cap-u u] rest-pq] (pq/pop frontier)]
+           (when-let [[[cap-u u] rest-pq] (pq/pop frontier)]
              (cond
                (= u to)
                (path/make-path (path/reconstruct-nodes parents from to) cap-u)
@@ -115,5 +115,4 @@
                                         [q-acc cs ps]))))
                                 [rest-pq caps parents]
                                 (get out u {}))]
-                 (recur pq' caps' parents' settled')))
-             nil)))))))
+                 (recur pq' caps' parents' settled'))))))))))

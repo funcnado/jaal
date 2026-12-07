@@ -74,9 +74,9 @@
                        ;; Gain of re-entering cur-c
                        cur-score       (- k-u-cur (* gamma (/ (* tot-cur-without ku) two-m)))
                        ;; Evaluate candidate neighbor communities
-                       [best-c best-delta]
+                       [best-c _best-delta]
                        (reduce-kv
-                        (fn [[bc bd :as best] cand-c k-u-cand]
+                        (fn [[_bc bd :as best] cand-c k-u-cand]
                           (if (= cand-c cur-c)
                             best
                             (let [tot-cand (get tm cand-c 0.0)

@@ -58,7 +58,7 @@
      (when-not (and (integer? max-iters) (>= max-iters 0))
        (throw (ex-info (str "Expected non-negative integer :max-iterations, got: " (pr-str max-iters))
                        {:max-iterations max-iters})))
-     (let [seed-set (into #{} (filter #(model/has-node? g %) seeds))]
+     (let [seed-set (set (filter #(model/has-node? g %) seeds))]
        (if (empty? seed-set)
          #{}
          (let [[ki0 ko0] (compute-k-in-out g seed-set weight-fn)]

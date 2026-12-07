@@ -76,7 +76,7 @@
    (left `0..m-1`, right `m..m+n-1`)."
   ([m n] (complete-bipartite m n {}))
   ([m n opts]
-   (if (or (< m 0) (< n 0))
+   (if (or (neg? m) (neg? n))
      (model/new-graph (get opts :kind :undirected))
      (let [edges (for [i (range m) j (range m (+ m n))] [i j])]
        (build-graph (+ m n) edges opts)))))
@@ -107,7 +107,7 @@
   ([depth opts]
    (let [k (get opts :arity 2)]
      (cond
-       (or (< depth 0) (< k 1))
+       (or (neg? depth) (< k 1))
        (model/new-graph (get opts :kind :undirected))
 
        (zero? depth)
@@ -160,7 +160,7 @@
   "Generates the `d`-dimensional hypercube Q_d (`2^d` vertices, `d * 2^(d-1)` edges)."
   ([d] (hypercube d {}))
   ([d opts]
-   (if (< d 0)
+   (if (neg? d)
      (model/new-graph (get opts :kind :undirected))
      (let [n     (bit-shift-left 1 d)
            edges (for [u (range n)
@@ -286,7 +286,7 @@
    a path P_n (`m..m+n-1`) via `(m-1) -- m` (`m >= 1, n >= 0`)."
   ([m n] (lollipop m n {}))
   ([m n opts]
-   (if (or (< m 1) (< n 0))
+   (if (or (< m 1) (neg? n))
      (model/new-graph (get opts :kind :undirected))
      (let [clique (for [i (range m) j (range (inc i) m)] [i j])
            bridge (when (pos? n) [[(dec m) m]])
@@ -298,7 +298,7 @@
    of `m2` intermediate vertices (`2*m1 + m2` vertices; `m1 >= 1, m2 >= 0`)."
   ([m1 m2] (barbell m1 m2 {}))
   ([m1 m2 opts]
-   (if (or (< m1 1) (< m2 0))
+   (if (or (< m1 1) (neg? m2))
      (model/new-graph (get opts :kind :undirected))
      (let [total   (+ (* 2 m1) m2)
            c1      (for [i (range m1) j (range (inc i) m1)] [i j])

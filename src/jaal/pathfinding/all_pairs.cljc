@@ -186,7 +186,7 @@
   ([g poi-nodes opts]
    (let [zero    (get opts :zero 0)
          cmp     (get opts :compare compare)
-         pois    (vec (filter #(model/has-node? g %) (distinct poi-nodes)))
+         pois    (filterv #(model/has-node? g %) (distinct poi-nodes))
          poi-set (set pois)
          has-neg (boolean
                   (some (fn [[_ nbrs]]

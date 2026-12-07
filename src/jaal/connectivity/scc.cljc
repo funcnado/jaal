@@ -52,7 +52,7 @@
                           (recur call-stk'
                                  ic
                                  idxs
-                                 (assoc lows u (min (get lows u) (get idxs v)))
+                                 (update lows u min (get idxs v))
                                  on-s
                                  ts
                                  out-sccs)
@@ -63,7 +63,7 @@
                       (let [rest-call (rest call-stk)
                             low-u     (get lows u)
                             lows'     (if-let [[parent _] (first rest-call)]
-                                        (assoc lows parent (min (get lows parent) low-u))
+                                        (update lows parent min low-u)
                                         lows)]
                         (if (= low-u (get idxs u))
                           ;; u is an SCC root: pop Tarjan stack up to u

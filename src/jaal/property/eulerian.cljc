@@ -96,25 +96,25 @@
       (if (empty? stack)
         (vec circuit)
         (let [u    (peek stack)
-              nbrs (get adj u [])]
-          ;; Pop next unused edge from u
-          (let [[nxt nbrs' cnts']
-                (loop [ns nbrs]
-                  (if (empty? ns)
-                    [nil [] cnts]
-                    (let [v   (peek ns)
-                          ns' (pop ns)
-                          c   (get cnts [u v] 0)]
-                      (if (pos? c)
-                        (let [c1 (update cnts [u v] dec)
-                              c2 (if (and undir? (not= u v))
-                                   (update c1 [v u] dec)
-                                   c1)]
-                          [v ns' c2])
-                        (recur ns')))))]
-            (if (some? nxt)
-              (recur (conj stack nxt) (assoc adj u nbrs') cnts' circuit)
-              (recur (pop stack) (assoc adj u nbrs') cnts' (conj circuit u)))))))))
+              nbrs (get adj u [])
+              ;; Pop next unused edge from u
+              [nxt nbrs' cnts']
+              (loop [ns nbrs]
+                (if (empty? ns)
+                  [nil [] cnts]
+                  (let [v   (peek ns)
+                        ns' (pop ns)
+                        c   (get cnts [u v] 0)]
+                    (if (pos? c)
+                      (let [c1 (update cnts [u v] dec)
+                            c2 (if (and undir? (not= u v))
+                                 (update c1 [v u] dec)
+                                 c1)]
+                        [v ns' c2])
+                      (recur ns')))))]
+          (if (some? nxt)
+            (recur (conj stack nxt) (assoc adj u nbrs') cnts' circuit)
+            (recur (pop stack) (assoc adj u nbrs') cnts' (conj circuit u))))))))
 
 (defn- find-circuit-start
   [g]

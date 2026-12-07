@@ -15,16 +15,15 @@
 
 (defn- parse-scalar
   [s]
-  (cond
-    (re-matches #"-?\d+" s)
+  (condp re-matches s
+    #"-?\d+"
     #?(:clj  (Long/parseLong s)
        :cljs (js/parseInt s 10))
 
-    (re-matches #"-?\d+\.\d+" s)
+    #"-?\d+\.\d+"
     #?(:clj  (Double/parseDouble s)
        :cljs (js/parseFloat s))
 
-    :else
     s))
 
 (defn serialize

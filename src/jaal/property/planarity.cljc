@@ -62,7 +62,7 @@
                             (recur cs1
                                    (conj edge-stack [u v])
                                    d
-                                   (assoc l u (min (get l u) (get d v)))
+                                   (update l u min (get d v))
                                    t
                                    blks)
 
@@ -74,7 +74,7 @@
                             (recur cs1 edge-stack d l t blks)
                             (let [lu   (get l u)
                                   dp   (get d parent)
-                                  l1   (assoc l parent (min (get l parent) lu))]
+                                  l1   (update l parent min lu)]
                               (if (>= lu dp)
                                 ;; Pop edges up to and including [parent u]
                                 (let [[blk es']
@@ -177,14 +177,9 @@
                               (if-let [[u rest-q] (q/dequeue frontier)]
                                 (let [[q' ks' at' vs']
                                       (reduce (fn [[qa ks at vs] nb]
-                                                (cond
-                                                  (contains? h-nodes nb)
-                                                  [qa ks (conj at nb) vs]
-
-                                                  (contains? vs nb)
-                                                  [qa ks at vs]
-
-                                                  :else
+                                                (condp contains? nb
+                                                  h-nodes [qa ks (conj at nb) vs]
+                                                  vs      [qa ks at vs]
                                                   [(q/enqueue qa nb) (conj ks nb) at (conj vs nb)]))
                                               [rest-q kset att vset]
                                               (get adj u))]
@@ -391,8 +386,8 @@
           e   (quot (reduce + 0 (map count (vals adj))) 2)]
       (cond
         (<= n 4) true
-        (> e (- (* 3 n) 6)) false
-        (and (bipartite/bipartite? g) (> e (- (* 2 n) 4))) false
+        (or (> e (- (* 3 n) 6))
+            (and (bipartite/bipartite? g) (> e (- (* 2 n) 4)))) false
         :else (some? (planar-embedding g))))))
 
 (defn embedding-faces

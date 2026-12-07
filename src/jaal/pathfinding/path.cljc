@@ -53,10 +53,9 @@
          acc  (list to)]
     (if (= curr from)
       (vec acc)
-      (if (contains? predecessors curr)
+      (when (contains? predecessors curr)
         (let [p (get predecessors curr)]
-          (recur p (conj acc p)))
-        nil))))
+          (recur p (conj acc p)))))))
 
 (defn hydrate-path
   "Given a graph `g` and a sequence of `node-ids`, validates that every
@@ -84,7 +83,6 @@
            (let [u (nth ns-vec i)
                  v (nth ns-vec (inc i))
                  w (model/edge-data g u v ::missing)]
-             (if (= ::missing w)
-               nil
+             (when-not (= ::missing w)
                (recur (inc i) (add acc w))))
            (make-path ns-vec acc)))))))

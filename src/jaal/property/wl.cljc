@@ -43,7 +43,7 @@
   (loop [shift 28
          sb    []]
     (if (neg? shift)
-      (apply str sb)
+      (str/join sb)
       (let [nib (bit-and (unsigned-bit-shift-right x shift) 0xf)]
         (recur (- shift 4) (conj sb (nth hex-chars nib)))))))
 

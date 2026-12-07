@@ -4,7 +4,7 @@
    and exact path counts."
   (:require #?(:clj  [clojure.test.check.clojure-test :refer [defspec]]
                :cljs [clojure.test.check.clojure-test :refer-macros [defspec]])
-            [clojure.set :as cset]
+            [clojure.set :as set]
             [clojure.test.check.generators :as gen]
             #?(:clj  [clojure.test.check.properties :as prop]
                :cljs [clojure.test.check.properties :as prop :include-macros true])
@@ -62,8 +62,9 @@
           ts   (dag/topological-sort d)
           pos  (zipmap ts (range))
           gens (dag/topological-generations d)
-          gmap (into {} (mapcat (fn [gi layer] (map #(vector % gi) layer))
-                                (range) gens))]
+          gmap (into {} (for [[gi layer] (map-indexed vector gens)
+                              u          layer]
+                          [u gi]))]
       (and (= (set (dag/nodes d)) (set ts) (set (keys gmap)))
            (= (dag/order d) (count ts) (reduce + 0 (map count gens)))
            (every? (fn [[u nbrs]]
@@ -82,12 +83,12 @@
           dists (dag/single-source-distances d src)
           sp    (dag/shortest-path d src dst)
           bf-sp (bf/shortest-path g src dst)]
-      (and (if (nil? bf-sp)
-             (and (nil? sp) (not (contains? dists dst)))
-             (and (some? sp)
-                  (= (:weight sp) (:weight bf-sp) (get dists dst))
-                  (= src (first (:nodes sp)))
-                  (= dst (peek (:nodes sp)))))))))
+      (if (nil? bf-sp)
+        (and (nil? sp) (not (contains? dists dst)))
+        (and (some? sp)
+             (= (:weight sp) (:weight bf-sp) (get dists dst))
+             (= src (first (:nodes sp)))
+             (= dst (peek (:nodes sp))))))))
 
 (defspec dag-longest-path-matches-negated-shortest-path 80
   (prop/for-all [d (gen-weighted-dag 8 (gen/choose -10 20))]
@@ -99,11 +100,11 @@
           lp    (dag/longest-path d src dst)
           nsp   (dag/shortest-path neg-d src dst)
           glp   (dag/longest-path d)]
-      (and (if (nil? lp)
-             (nil? nsp)
-             (and (some? nsp)
-                  (= (:weight lp) (- (:weight nsp)))
-                  (<= (:weight lp) (:weight glp))))))))
+      (if (nil? lp)
+        (nil? nsp)
+        (and (some? nsp)
+             (= (:weight lp) (- (:weight nsp)))
+             (<= (:weight lp) (:weight glp)))))))
 
 (defspec dag-ancestors-descendants-and-lca-invariants 80
   (prop/for-all [d (gen-weighted-dag 8 (gen/return 1))]
@@ -112,7 +113,7 @@
           b     (peek nodes)
           anc-a (dag/ancestors d a)
           anc-b (dag/ancestors d b)
-          comm  (cset/intersection anc-a anc-b)
+          comm  (set/intersection anc-a anc-b)
           lcas  (dag/lowest-common-ancestors d a b)]
       (and
        ;; Symmetry: u in ancestors(v) <=> v in descendants(u)
@@ -123,7 +124,7 @@
                          nodes))
                nodes)
        ;; Every LCA is a common ancestor and has no other common ancestor as proper descendant
-       (cset/subset? lcas comm)
+       (set/subset? lcas comm)
        (every? (fn [l]
                  (not-any? (fn [c] (and (not= c l) (contains? (dag/descendants d l) c)))
                            comm))

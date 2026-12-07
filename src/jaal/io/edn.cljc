@@ -74,11 +74,15 @@
   [g]
   (pr-str (to-data g)))
 
+#?(:clj
+   (defn- read-edn [opts s] (edn/read-string opts s))
+   :cljs
+   (defn- read-edn [_opts s] (reader/read-string s)))
+
 (defn parse
   "Parses an EDN string produced by `serialize` back into a `Graph`, `DAG`, or
    `MultiGraph`. Accepts optional `edn-opts` (passed to `clojure.edn/read-string`
    on JVM/Babashka)."
   ([s] (parse s {}))
   ([s edn-opts]
-   (from-data #?(:clj  (edn/read-string edn-opts s)
-                 :cljs (reader/read-string s)))))
+   (from-data (read-edn edn-opts s))))

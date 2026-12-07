@@ -6,7 +6,7 @@
      condensation DAG for cyclic graphs. O(V * (V + E)) time, O(V^2) space.
    - `counts-estimate`: Approximate counts via `jaal.internal.hll` (~3.25%
      standard error) with O(V) fixed-sketch space."
-  (:require [clojure.set :as cset]
+  (:require [clojure.set :as set]
             [jaal.connectivity.scc :as scc]
             [jaal.internal.hll :as hll]
             [jaal.model :as model]
@@ -57,7 +57,7 @@
         rel   (related-fn g direction)
         sets  (reduce (fn [acc u]
                         (let [nbrs      (rel u)
-                              reachable (reduce (fn [s v] (cset/union s (get acc v #{})))
+                              reachable (reduce (fn [s v] (set/union s (get acc v #{})))
                                                 (set nbrs)
                                                 nbrs)]
                           (assoc acc u reachable)))
@@ -83,7 +83,7 @@
             rel         (related-fn dag direction)
             scc-reach   (reduce (fn [acc sid]
                                   (let [nbrs (rel sid)
-                                        rset (reduce (fn [s c] (cset/union s (get acc c #{})))
+                                        rset (reduce (fn [s c] (set/union s (get acc c #{})))
                                                      (set nbrs)
                                                      nbrs)]
                                     (assoc acc sid rset)))

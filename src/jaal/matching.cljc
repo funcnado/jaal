@@ -27,29 +27,27 @@
       (if-let [start (first remaining)]
         (if (contains? colors start)
           (recur (rest remaining) colors)
-          (let [colored
-                (loop [frontier (q/enqueue q/empty-queue start)
-                       cols     (assoc colors start 0)]
-                  (if-let [[u rest-q] (q/dequeue frontier)]
-                    (let [cu  (get cols u)
-                          ncu (- 1 cu)
-                          [q' c' ok?]
-                          (reduce (fn [[qa ca ok] v]
-                                    (if-not ok
-                                      (reduced [qa ca false])
-                                      (if (contains? ca v)
-                                        (if (= (get ca v) cu)
-                                          (reduced [qa ca false])
-                                          [qa ca true])
-                                        [(q/enqueue qa v) (assoc ca v ncu) true])))
-                                  [rest-q cols true]
-                                  (keys (get out u)))]
-                      (if ok?
-                        (recur q' c')
-                        nil))
-                    cols))]
-            (when colored
-              (recur (rest remaining) colored))))
+          (when-let [colored
+                     (loop [frontier (q/enqueue q/empty-queue start)
+                            cols     (assoc colors start 0)]
+                       (if-let [[u rest-q] (q/dequeue frontier)]
+                         (let [cu  (get cols u)
+                               ncu (- 1 cu)
+                               [q' c' ok?]
+                               (reduce (fn [[qa ca ok] v]
+                                         (if-not ok
+                                           (reduced [qa ca false])
+                                           (if (contains? ca v)
+                                             (if (= (get ca v) cu)
+                                               (reduced [qa ca false])
+                                               [qa ca true])
+                                             [(q/enqueue qa v) (assoc ca v ncu) true])))
+                                       [rest-q cols true]
+                                       (keys (get out u)))]
+                           (when ok?
+                             (recur q' c')))
+                         cols))]
+            (recur (rest remaining) colored)))
         (let [left  (vec (keep (fn [[u c]] (when (zero? c) u)) colors))
               right (vec (keep (fn [[u c]] (when (= 1 c) u)) colors))]
           {:left left :right right})))))
@@ -77,17 +75,16 @@
            dist     d0
            found?   false]
       (if-let [[u rest-q] (q/dequeue frontier)]
-        (let [du (get dist u)]
-          (let [[q' d' f']
-                (reduce (fn [[qa da fn?] v]
-                          (if-let [pv (get pair-v v)]
-                            (if (= ::inf (get da pv ::inf))
-                              [(q/enqueue qa pv) (assoc da pv (inc du)) fn?]
-                              [qa da fn?])
-                            [qa da true]))
-                        [rest-q dist found?]
-                        (keys (get out u)))]
-            (recur q' d' f')))
+        (let [du         (get dist u)
+              [q' d' f'] (reduce (fn [[qa da fn?] v]
+                                   (if-let [pv (get pair-v v)]
+                                     (if (= ::inf (get da pv ::inf))
+                                       [(q/enqueue qa pv) (assoc da pv (inc du)) fn?]
+                                       [qa da fn?])
+                                     [qa da true]))
+                                 [rest-q dist found?]
+                                 (keys (get out u)))]
+          (recur q' d' f'))
         [found? dist]))))
 
 (defn- hk-dfs
@@ -302,7 +299,7 @@
            used     #{root}
            parent   {}
            base     init-base]
-      (if-let [[v rest-q] (q/dequeue frontier)]
+      (when-let [[v rest-q] (q/dequeue frontier)]
         (let [step
               (reduce
                (fn [[qa us par bs] to]
@@ -346,8 +343,7 @@
           (if (= :found (first step))
             [(second step) (nth step 2)]
             (let [[q' u' p' b'] step]
-              (recur q' u' p' b'))))
-        nil))))
+              (recur q' u' p' b'))))))))
 
 (defn- augment-blossom
   [match-map end-v parent]
@@ -419,7 +415,7 @@
            r->l    {}]
       (if-let [[l rest-q] (q/dequeue free-q)]
         (if-let [r (first (get next-p l))]
-          (let [next-p' (assoc next-p l (next (get next-p l)))
+          (let [next-p' (update next-p l next)
                 ranks   (get right-ranks r {})]
             (if-not (contains? ranks l)
               ;; Receiver does not rank l at all; l tries next preference

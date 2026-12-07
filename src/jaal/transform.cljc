@@ -5,7 +5,7 @@
    Consolidates unary graph transformations and binary graph operations into
    one cohesive, pure-functional `.cljc` namespace."
   (:refer-clojure :exclude [complement])
-  (:require [clojure.set :as cset]
+  (:require [clojure.set :as set]
             [jaal.model :as model]
             [jaal.traversal :as traversal]
             [jaal.traversal.sort :as tsort]))
@@ -399,7 +399,7 @@
                  acc
                  (let [nb-edges (dissoc (get acc nb {}) b)
                        nb-edges' (if (contains? nb-edges a)
-                                   (assoc nb-edges a (combine-weight (get nb-edges a) w))
+                                   (update nb-edges a combine-weight w)
                                    (assoc nb-edges a w))]
                    (assoc-nonempty acc nb nb-edges'))))
              adj-map
@@ -448,7 +448,7 @@
          block-nodes    (reduce-kv (fn [acc node data]
                                      (let [blk (block-for node)]
                                        (if (contains? acc blk)
-                                         (assoc acc blk (combine-data (get acc blk) data))
+                                         (update acc blk combine-data data)
                                          (assoc acc blk data))))
                                    {}
                                    (:nodes g))
@@ -470,7 +470,7 @@
               (let [succs (keys (get out u))]
                 (if (seq succs)
                   (let [reachable (reduce (fn [s child]
-                                            (cset/union s (get acc child #{})))
+                                            (set/union s (get acc child #{})))
                                           (set succs)
                                           succs)]
                     (assoc acc u reachable))
@@ -565,8 +565,8 @@
    same kind."
   [g1 g2]
   (ensure-same-kind! g1 g2)
-  (let [common (cset/intersection (set (keys (:nodes g1)))
-                                  (set (keys (:nodes g2))))]
+  (let [common (set/intersection (set (keys (:nodes g1)))
+                                 (set (keys (:nodes g2))))]
     (-> g1
         (subgraph common)
         (filter-edges (fn [u v _w] (model/has-edge? g2 u v))))))
@@ -576,8 +576,8 @@
    their induced edges. Both graphs must have the same kind."
   [g1 g2]
   (ensure-same-kind! g1 g2)
-  (let [only-1 (cset/difference (set (keys (:nodes g1)))
-                                (set (keys (:nodes g2))))]
+  (let [only-1 (set/difference (set (keys (:nodes g1)))
+                               (set (keys (:nodes g2))))]
     (subgraph g1 only-1)))
 
 (defn symmetric-difference
@@ -839,18 +839,11 @@
    node data, and edge weights). Both graphs must have the same kind."
   [g1 g2]
   (ensure-same-kind! g1 g2)
-  (cond
-    (not= (model/order g1) (model/order g2))
+  (if (or (not= (model/order g1) (model/order g2))
+          (not= (model/edge-count g1) (model/edge-count g2))
+          (not= (frequencies (map #(node-signature g1 %) (keys (:nodes g1))))
+                (frequencies (map #(node-signature g2 %) (keys (:nodes g2))))))
     false
-
-    (not= (model/edge-count g1) (model/edge-count g2))
-    false
-
-    (not= (frequencies (map #(node-signature g1 %) (keys (:nodes g1))))
-          (frequencies (map #(node-signature g2 %) (keys (:nodes g2)))))
-    false
-
-    :else
     (let [ordered-1 (sort-by #(- (+ (model/in-degree g1 %) (model/out-degree g1 %)))
                              (keys (:nodes g1)))
           avail-2   (set (keys (:nodes g2)))]

@@ -97,8 +97,8 @@
                                     (let [k (get degs v 0.0)]
                                       [(inc mc)
                                        (+ sjk (* j k))
-                                       (+ sjk+ (+ j k))
-                                       (+ sjk2 (+ (* j j) (* k k)))]))
+                                       (+ sjk+ j k)
+                                       (+ sjk2 (* j j) (* k k))]))
                                   acc
                                   nbrs)))
                    [0 0.0 0.0 0.0]

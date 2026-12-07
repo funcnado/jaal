@@ -121,6 +121,7 @@
                       (every? (fn [{:keys [from to]}] (< (get pos from) (get pos to)))
                               (multi/all-edges mg))))))
            ;; Undirected: if any pair has >= 2 parallel edges, must be cyclic!
-           (let [has-par? (some #(> (multi/edge-count mg (:from %) (:to %)) 1)
-                                (multi/all-edges mg))]
-             (if has-par? (multi/cyclic? mg) true))))))
+           (if (some #(> (multi/edge-count mg (:from %) (:to %)) 1)
+                     (multi/all-edges mg))
+             (multi/cyclic? mg)
+             true)))))

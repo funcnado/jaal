@@ -21,8 +21,7 @@
               parent' (assoc parent u (when (not= ::no-parent par) par))
               nbrs    (keys (get out u))
               cycle?  (boolean (some #(and (not= % par) (contains? visited %)) nbrs))]
-          (if cycle?
-            nil
+          (when-not cycle?
             (let [[q' vis'] (reduce (fn [[q-acc vis-acc] v]
                                       (if (contains? vis-acc v)
                                         [q-acc vis-acc]

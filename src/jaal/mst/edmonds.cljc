@@ -20,7 +20,7 @@
                   (if (empty? ins)
                     acc
                     (let [[best-u best-w]
-                          (reduce-kv (fn [[bu bw :as cur] u w]
+                          (reduce-kv (fn [[_bu bw :as cur] u w]
                                        (if (or (nil? cur) (neg? (cmp w bw)))
                                          [u w]
                                          cur))
@@ -54,9 +54,7 @@
                   (recur (:from (get best-in curr))
                          (conj path curr)
                          (assoc index curr (count path)))))]
-          (if cycle
-            cycle
-            (recur (rest rem) seen)))))))
+          (or cycle (recur (rest rem) seen)))))))
 
 (defn- add-min-edge
   [g mapping u v w orig-edge cmp]

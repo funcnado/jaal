@@ -63,16 +63,15 @@
 (defn- parse-num
   [s]
   (let [t (str/trim s)]
-    (cond
-      (re-matches #"-?\d+" t)
+    (condp re-matches t
+      #"-?\d+"
       #?(:clj  (Long/parseLong t)
          :cljs (js/parseInt t 10))
 
-      (re-matches #"-?\d+\.\d+" t)
+      #"-?\d+\.\d+"
       #?(:clj  (Double/parseDouble t)
          :cljs (js/parseFloat t))
 
-      :else
       t)))
 
 (defn parse

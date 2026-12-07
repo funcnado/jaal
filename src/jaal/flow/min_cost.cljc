@@ -248,10 +248,10 @@
           (if (= state :tree)
             (recur (inc i))
             (let [rc (+ cost (get pi from 0) (- (get pi to 0)))]
-              (cond
-                (and (= state :lower) (neg? rc)) i
-                (and (= state :upper) (pos? rc)) i
-                :else (recur (inc i))))))))))
+              (if (or (and (= state :lower) (neg? rc))
+                      (and (= state :upper) (pos? rc)))
+                i
+                (recur (inc i))))))))))
 
 (defn- trace-tree-cycle
   "Traces the unique cycle in the spanning tree connecting `u` and `v`.
@@ -343,7 +343,7 @@
                        cycle     (into [e-step] t-steps)
                        ;; Ratio test: find minimum headroom and leaving arc (prefer earliest blocker)
                        [delta leave-idx leave-dir]
-                       (reduce (fn [[best-d l-idx l-dir :as best] {:keys [arc dir]}]
+                       (reduce (fn [[best-d l-idx _l-dir :as best] {:keys [arc dir]}]
                                  (let [{:keys [flow cap]} (nth cur-arcs arc)
                                        headroom (if (= dir 1) (- cap flow) flow)]
                                    (if (or (nil? best-d)

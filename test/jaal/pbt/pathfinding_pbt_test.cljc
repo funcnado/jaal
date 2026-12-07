@@ -12,8 +12,7 @@
             [jaal.pathfinding :as pf]
             [jaal.pathfinding.bellman-ford :as bf]
             [jaal.pathfinding.path :as path]
-            [jaal.transform :as tx]
-            [jaal.traversal :as t]))
+            [jaal.transform :as tx]))
 
 (def ^:private gen-pos-weighted-graph-and-pair
   (gen/bind (gen/let [kind (gen/elements [:directed :undirected])
@@ -202,7 +201,7 @@
           orig-e (set (for [[u nbrs] (:out-edges gr)
                             [v _]    nbrs]
                         (hash-set u v)))
-          walk-e (set (map #(hash-set (first %) (second %)) (partition 2 1 walk)))]
+          walk-e (set (for [[u v] (partition 2 1 walk)] (hash-set u v)))]
       (and (some? res)
            (= (first walk) (peek walk))
            ;; Every edge in original graph is traversed at least once

@@ -35,16 +35,16 @@
           path6 (jaal/from-edges :undirected
                                  [[1 2] [2 3] [3 4] [4 5] [5 6]])
           disc  (-> (jaal/from-edges :undirected [[:a :b] [:c :d] [:c :e]])
-                    (jaal/add-node :iso))]
-      (let [r1 (matching/hopcroft-karp k33)
-            r2 (matching/hopcroft-karp path6)
-            r3 (matching/hopcroft-karp disc)]
-        (is (= 3 (:size r1)))
-        (is (valid-matching? k33 r1))
-        (is (= 3 (:size r2)))
-        (is (valid-matching? path6 r2))
-        (is (= 2 (:size r3)))
-        (is (valid-matching? disc r3)))))
+                    (jaal/add-node :iso))
+          r1    (matching/hopcroft-karp k33)
+          r2    (matching/hopcroft-karp path6)
+          r3    (matching/hopcroft-karp disc)]
+      (is (= 3 (:size r1)))
+      (is (valid-matching? k33 r1))
+      (is (= 3 (:size r2)))
+      (is (valid-matching? path6 r2))
+      (is (= 2 (:size r3)))
+      (is (valid-matching? disc r3))))
 
   (testing "non-bipartite graphs return nil"
     (let [tri (jaal/from-edges :undirected [[1 2] [2 3] [3 1]])

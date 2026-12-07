@@ -87,16 +87,16 @@
                 (let [[[cw cu] h'] (pq/pop h)]
                   (if (or (contains? added cu) (not= cw (get ws cu)))
                     (recur h')
-                    [cw cu h'])))]
-          (let [added' (conj added u)
-                [ws' h'] (reduce-kv (fn [[wm hm] nb ew]
-                                      (if (or (contains? added' nb) (not (contains? active nb)))
-                                        [wm hm]
-                                        (let [nw (+ (get wm nb 0) ew)]
-                                          [(assoc wm nb nw) (pq/push hm [nw nb])])))
-                                    [ws rest-h]
-                                    (get adj u {}))]
-            (recur added' last-u u w ws' h')))))))
+                    [cw cu h'])))
+              added'   (conj added u)
+              [ws' h'] (reduce-kv (fn [[wm hm] nb ew]
+                                    (if (or (contains? added' nb) (not (contains? active nb)))
+                                      [wm hm]
+                                      (let [nw (+ (get wm nb 0) ew)]
+                                        [(assoc wm nb nw) (pq/push hm [nw nb])])))
+                                  [ws rest-h]
+                                  (get adj u {}))]
+          (recur added' last-u u w ws' h'))))))
 
 (defn stoer-wagner
   "Computes the deterministic global minimum cut of undirected weighted graph `g`
@@ -276,8 +276,7 @@
         base  (reduce-kv model/add-node (model/undirected) (:nodes g))]
     (if (< n 2)
       base
-      (let [root (nth nodes 0)
-            par0 (reduce (fn [m i] (assoc m i 0)) {} (range 1 n))]
+      (let [par0 (reduce (fn [m i] (assoc m i 0)) {} (range 1 n))]
         (loop [s    1
                par  par0
                tree base]

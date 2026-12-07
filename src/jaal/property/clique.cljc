@@ -1,7 +1,7 @@
 (ns jaal.property.clique
   "Clique-finding algorithms for undirected graphs using Bron-Kerbosch with
    Tomita pivoting: `all-maximal-cliques`, `max-clique`, and `k-cliques`."
-  (:require [clojure.set :as cset]
+  (:require [clojure.set :as set]
             [jaal.model :as model]))
 
 (defn- ensure-undirected!
@@ -21,8 +21,8 @@
 (defn- choose-pivot
   [p x adj]
   (first
-   (reduce (fn [[best-u best-d :as best] u]
-             (let [d (count (cset/intersection (get adj u #{}) p))]
+   (reduce (fn [[_best-u best-d :as best] u]
+             (let [d (count (set/intersection (get adj u #{}) p))]
                (if (> d best-d) [u d] best)))
            [nil -1]
            (concat p x))))
@@ -38,13 +38,13 @@
 
     :else
     (let [pivot      (choose-pivot p x adj)
-          candidates (cset/difference p (get adj pivot #{}))]
+          candidates (set/difference p (get adj pivot #{}))]
       (nth
        (reduce (fn [[p-cur x-cur res] v]
                  (let [nv   (get adj v #{})
                        res' (bron-kerbosch (conj r v)
-                                           (cset/intersection p-cur nv)
-                                           (cset/intersection x-cur nv)
+                                           (set/intersection p-cur nv)
+                                           (set/intersection x-cur nv)
                                            adj
                                            res)]
                    [(disj p-cur v) (conj x-cur v) res']))

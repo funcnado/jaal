@@ -83,7 +83,7 @@
                      mg :a []
                      (fn [acc u _]
                        [(if (= u :b) :halt :continue) (conj acc u)]))]
-        (is (not (some #{:c} stopped)))
+        (is (not-any? #{:c} stopped))
         (is (= [:a :b] halted)))
       ;; DFS fold-walk & error validation
       (is (= 5 (count (multi/fold-walk mg :a [] (fn [a u _] [:continue (conj a u)]) {:order :dfs}))))

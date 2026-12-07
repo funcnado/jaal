@@ -210,7 +210,7 @@
   ([n d] (random-regular n d {}))
   ([n d opts]
    (cond
-     (or (< n 0) (< d 0) (and (pos? n) (>= d n)) (odd? (* n d)))
+     (or (neg? n) (neg? d) (and (pos? n) (>= d n)) (odd? (* n d)))
      nil
 
      (or (zero? n) (zero? d))
@@ -263,7 +263,7 @@
                      {:kind (:kind g)})))
    (let [edges0 (vec (for [[u nbrs] (:out-edges g)
                            v        (keys nbrs)
-                           :when    (< (compare u v) 0)]
+                           :when    (neg? (compare u v))]
                        [u v]))
          m      (count edges0)
          swaps  (get opts :swaps (* 5 (max 1 m)))]

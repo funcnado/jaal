@@ -7,7 +7,7 @@
    - `sources`, `sinks`, `ancestors`, `descendants`, `path-count`,
      and `lowest-common-ancestors`"
   (:refer-clojure :exclude [ancestors descendants])
-  (:require [clojure.set :as cset]
+  (:require [clojure.set :as set]
             [jaal.internal.queue :as q]
             [jaal.model :as model]
             [jaal.traversal.sort :as tsort]))
@@ -80,7 +80,7 @@
   "Single-source DP over topological slice `rel-nodes` starting from `from`.
    `better?` is `(fn [cand cur])` returning true when `cand` improves on `cur`."
   [g rel-nodes from better?]
-  (reduce (fn [[dists preds :as st] u]
+  (reduce (fn [[dists _preds :as st] u]
             (if-let [du (get dists u)]
               (reduce-kv (fn [[ds ps] v w]
                            (let [cand (+ du w)
@@ -245,8 +245,8 @@
   (let [g (unwrap dag)]
     (if-not (and (model/has-node? g node-a) (model/has-node? g node-b))
       #{}
-      (let [common (cset/intersection (ancestors dag node-a)
-                                      (ancestors dag node-b))]
+      (let [common (set/intersection (ancestors dag node-a)
+                                     (ancestors dag node-b))]
         ;; A common ancestor `u` is NOT an LCA iff it has at least one outgoing
         ;; edge to another common ancestor `v` (since `common` is upward-closed:
         ;; if `u` reaches `w in common`, the first step along the path is also in `common`!).

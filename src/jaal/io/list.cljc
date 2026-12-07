@@ -61,16 +61,15 @@
 
 (defn- parse-number-or-str
   [token]
-  (cond
-    (re-matches #"-?\d+" token)
+  (condp re-matches token
+    #"-?\d+"
     #?(:clj  (Long/parseLong token)
        :cljs (js/parseInt token 10))
 
-    (re-matches #"-?\d+\.\d+" token)
+    #"-?\d+\.\d+"
     #?(:clj  (Double/parseDouble token)
        :cljs (js/parseFloat token))
 
-    :else
     token))
 
 (defn serialize-edge-list

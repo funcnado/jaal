@@ -36,7 +36,7 @@
             g-scores {start-k zero}
             parents  {}
             settled  #{}]
-       (if-let [[[_ [g-curr curr]] rest-pq] (pq/pop frontier)]
+       (when-let [[[_ [g-curr curr]] rest-pq] (pq/pop frontier)]
          (let [k (key-fn curr)]
            (cond
              (goal-pred curr)
@@ -69,8 +69,7 @@
                                      [q-acc gs ps])))))
                            [rest-pq g-scores parents]
                            (successors-fn curr))]
-               (recur pq' g' p' settled'))))
-         nil)))))
+               (recur pq' g' p' settled')))))))))
 
 (defn shortest-path
   "Finds the shortest path from `from` to `to` in graph `g` using A* with

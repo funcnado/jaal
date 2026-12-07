@@ -149,7 +149,7 @@
                   nxt     (if (= 3 (count e))
                             (add-edge acc u v w)
                             (add-edge acc u v))]
-              (if nxt nxt (reduced nil))))
+              (or nxt (reduced nil))))
           dag
           edges))
 
