@@ -62,17 +62,17 @@ Overall: [███████████████████▌] 117 / 12
 - [x] **Path Utilities** (`jaal.pathfinding.path`) — Path reconstruction, weight totals, edge lists — *O(V) time, O(V) space*
 - [x] **Unweighted SSSP** (`jaal.pathfinding`) — BFS shortest path without heap — *O(V+E) time, O(V) space*
 - [x] **All-Pairs Unweighted** (`jaal.pathfinding.all-pairs`) — Multi-source BFS all-pairs shortest paths — *O(V(V+E)) time, O(V²) space*
-- [x] **Dijkstra** (`jaal.pathfinding.dijkstra`) — Single-source shortest path & implicit Dijkstra, non-negative weights — *O((V+E) log V) time, O(V) space*
-- [x] **A\*** (`jaal.pathfinding.a-star`) — Heuristic-guided shortest path & implicit A\* — *O((V+E) log V) time, O(V) space*
+- [x] **Dijkstra** (`jaal.pathfinding`) — Single-source shortest path & implicit Dijkstra, non-negative weights — *O((V+E) log V) time, O(V) space*
+- [x] **A\*** (`jaal.pathfinding`) — Heuristic-guided shortest path & implicit A\* — *O((V+E) log V) time, O(V) space*
 - [x] **Bidirectional BFS & Dijkstra** (`jaal.pathfinding.bidirectional`) — Faster single-pair shortest path — *O(V+E) / O((V+E) log V) time, O(V) space*
-- [x] **Bellman-Ford** (`jaal.pathfinding.bellman-ford`) — Negative weights & negative cycle detection — *O(VE) time, O(V) space*
+- [x] **Bellman-Ford** (`jaal.pathfinding`) — Negative weights & negative cycle detection — *O(VE) time, O(V) space*
 - [x] **Floyd-Warshall** (`jaal.pathfinding.all-pairs`) — Dense all-pairs shortest paths — *O(V³) time, O(V²) space*
 - [x] **Johnson's** (`jaal.pathfinding.all-pairs`) — Sparse all-pairs shortest paths — *O(V² log V + VE) time, O(V²) space*
-- [x] **Widest Path** (`jaal.pathfinding.dijkstra`) — Maximum bottleneck capacity path — *O((V+E) log V) time, O(V) space*
+- [x] **Widest Path** (`jaal.pathfinding`) — Maximum bottleneck capacity path — *O((V+E) log V) time, O(V) space*
 - [x] **Yen's K-Shortest** (`jaal.pathfinding.yen`) — K shortest loopless paths — *O(k·V·(E + V log V)) time, O(kV) space*
 - [x] **Brandes SSSP** (`jaal.pathfinding.brandes`) — Single-source shortest-path dependency accumulation — *O(VE) time, O(V²) space*
-- [x] **Chinese Postman** (`jaal.pathfinding.chinese-postman`) — Shortest closed route visiting every edge — *O(k(E + V log V) + k²·2^k) time*
-- [x] **LCA (Binary Lifting)** (`jaal.pathfinding.lca`) — Lowest common ancestor in trees — *O(V log V) preprocess, O(log V) query*
+- [x] **Chinese Postman** (`jaal.pathfinding`) — Shortest closed route visiting every edge — *O(k(E + V log V) + k²·2^k) time*
+- [x] **LCA (Binary Lifting)** (`jaal.pathfinding`) — Lowest common ancestor in trees — *O(V log V) preprocess, O(log V) query*
 - [x] **Distance Matrix** (`jaal.pathfinding.all-pairs`) — POI distance matrix (auto Dijkstra / Floyd-Warshall) — *O(V²) space*
 - [x] **Suurballe's** (`jaal.pathfinding.disjoint`) — Two edge-disjoint shortest paths of minimum total cost — *O((V+E) log V) time, O(V) space*
 
@@ -87,7 +87,7 @@ Overall: [███████████████████▌] 117 / 12
 - [x] **Kosaraju's SCC** (`jaal.connectivity.scc`) — Two-pass iterative strongly connected components (uses O(1) `transpose`) — *O(V+E) time, O(V) space*
 - [x] **Tarjan's Bridges** (`jaal.connectivity.analysis`) — Cut edges whose removal disconnects components — *O(V+E) time, O(V) space*
 - [x] **Tarjan's Articulation Points** (`jaal.connectivity.analysis`) — Cut vertices — *O(V+E) time, O(V) space*
-- [x] **K-Core** (`jaal.connectivity.k-core`) — Core decomposition, degeneracy & shell decomposition — *O(V+E) time, O(V) space*
+- [x] **K-Core** (`jaal.connectivity`) — Core decomposition, degeneracy & shell decomposition — *O(V+E) time, O(V) space*
 - [x] **Exact Reachability** (`jaal.connectivity.reachability`) — Ancestor/descendant counts (DAG DP + SCC condensation) — *O(V(V+E)) time, O(V²) space*
 - [x] **HLL Reachability** (`jaal.connectivity.reachability`) — HyperLogLog approximate reachability — *O(V+E) time, O(V) space*
 
@@ -108,9 +108,9 @@ Overall: [███████████████████▌] 117 / 12
 ## 6. Flow, Cuts & Matching
 `██████████` **12 / 12**
 
-- [x] **Edmonds-Karp** (`jaal.flow.max-flow`) — Maximum flow via BFS augmenting paths — *O(VE²) time, O(V+E) space*
-- [x] **Dinic's** (`jaal.flow.max-flow`) — Maximum flow via level graphs & blocking flow — *O(V²E) time, O(V+E) space*
-- [x] **Push-Relabel** (`jaal.flow.max-flow`) — Preflow-push maximum flow — *O(V³) time, O(V+E) space*
+- [x] **Edmonds-Karp** (`jaal.flow`) — Maximum flow via BFS augmenting paths — *O(VE²) time, O(V+E) space*
+- [x] **Dinic's** (`jaal.flow`) — Maximum flow via level graphs & blocking flow — *O(V²E) time, O(V+E) space*
+- [x] **Push-Relabel** (`jaal.flow`) — Preflow-push maximum flow — *O(V³) time, O(V+E) space*
 - [x] **Successive Shortest Path** (`jaal.flow.min-cost`) — Min-cost max-flow — *O(F·E log V) time, O(V+E) space*
 - [x] **Network Simplex** (`jaal.flow.min-cost`) — Large-instance minimum-cost flow — *Empirically near-polynomial, O(V+E) space*
 - [x] **Stoer-Wagner** (`jaal.flow.min-cut`) — Deterministic global minimum cut — *O(V·E log V) time, O(V²) space*
@@ -153,7 +153,7 @@ Overall: [███████████████████▌] 117 / 12
 - [x] **Chordality Test** (`jaal.property.structure`) — Linear-time MCS + Perfect Elimination Ordering verification — *O(V+E) time, O(V) space*
 - [x] **Planarity Test, Embedding & Kuratowski Witness** (`jaal.property.planarity`) — Exact DMP face-splitting planarity, Euler-verifiable combinatorial embedding & K5/K3,3 witness — *O(V²) time, O(V+E) space*
 - [x] **Graph Coloring** (`jaal.property.coloring`) — Welsh-Powell greedy, DSatur & exact branch-and-bound vertex coloring — *O(V²)–O(k^V) time, O(V) space*
-- [x] **Tree Decomposition** (`jaal.property.tree-decomposition`) — Min-degree / min-fill construction, treewidth upper bound & validity checking — *O(V²)–O(V³) time, O(V²) space*
+- [x] **Tree Decomposition** (`jaal.property`) — Min-degree / min-fill construction, treewidth upper bound & validity checking — *O(V²)–O(V³) time, O(V²) space*
 - [x] **Weisfeiler-Lehman Hash & Isomorphism** (`jaal.property.wl`) — Pure `.cljc` 128-bit structural fingerprinting & 1-WL test — *O(k(V+E log V)) time, O(V) space*
 
 ---
@@ -189,13 +189,13 @@ Overall: [███████████████████▌] 117 / 12
 `██████████` **10 / 10**
 
 - [x] **Community Metrics** (`jaal.community.metrics`) — Modularity, NMI, Density, Community Density, Transitivity, Local & Average Clustering, Triangle Count
-- [x] **Label Propagation** (`jaal.community.label-propagation`) — Fast near-linear asynchronous clustering — *O(kE) time, O(V) space*
-- [x] **Louvain** (`jaal.community.louvain`) — Hierarchical modularity optimization — *O(E log V) time, O(V) space*
-- [x] **Leiden** (`jaal.community.leiden`) — Connectedness-guaranteed modularity optimization with refinement phase — *O(E log V) time, O(V) space*
-- [x] **Walktrap** (`jaal.community.walktrap`) — Random-walk hierarchical communities (Ward merging) — *O(V² log V) time, O(V²) space*
-- [x] **Infomap** (`jaal.community.infomap`) — Map-equation information-theoretic communities over PageRank flow — *O(kE) time, O(V) space*
-- [x] **Girvan-Newman** (`jaal.community.girvan-newman`) — Divisive edge-betweenness dendrogram — *O(E²V) time, O(V²) space*
-- [x] **Clique Percolation** (`jaal.community.clique-percolation`) — Overlapping k-clique communities — *O(3^(V/3)) time, O(V²) space*
+- [x] **Label Propagation** (`jaal.community`) — Fast near-linear asynchronous clustering — *O(kE) time, O(V) space*
+- [x] **Louvain** (`jaal.community`) — Hierarchical modularity optimization — *O(E log V) time, O(V) space*
+- [x] **Leiden** (`jaal.community`) — Connectedness-guaranteed modularity optimization with refinement phase — *O(E log V) time, O(V) space*
+- [x] **Walktrap** (`jaal.community`) — Random-walk hierarchical communities (Ward merging) — *O(V² log V) time, O(V²) space*
+- [x] **Infomap** (`jaal.community`) — Map-equation information-theoretic communities over PageRank flow — *O(kE) time, O(V) space*
+- [x] **Girvan-Newman** (`jaal.community`) — Divisive edge-betweenness dendrogram — *O(E²V) time, O(V²) space*
+- [x] **Clique Percolation** (`jaal.community`) — Overlapping k-clique communities — *O(3^(V/3)) time, O(V²) space*
 - [x] **Fluid Communities** (`jaal.community.fluid`) — Exact k-partition fluid-density propagation — *O(kE) time, O(V) space*
 - [x] **Local Community** (`jaal.community.local`) — Seed-set fitness maximization — *O(S · E_S) time, O(S) space*
 
