@@ -22,22 +22,46 @@
   "Extracts unique undirected non-loop edges as `{:from u :to v :weight w}`."
   [g]
   (loop [entries (seq (:out-edges g))
-         seen    #{}
+         done-u  (transient #{})
          acc     (transient [])]
     (if-let [[u nbrs] (first entries)]
-      (let [[seen' acc']
-            (reduce-kv (fn [[s a] v w]
-                         (if (= u v)
-                           [s a]
-                           (let [pair (hash-set u v)]
-                             (if (contains? s pair)
-                               [s a]
-                               [(conj s pair)
-                                (conj! a {:from u :to v :weight w})]))))
-                       [seen acc]
-                       nbrs)]
-        (recur (rest entries) seen' acc'))
+      (let [acc' (reduce-kv (fn [a v w]
+                              (if (or (= u v) (contains? done-u v))
+                                a
+                                (conj! a {:from u :to v :weight w})))
+                            acc
+                            nbrs)]
+        (recur (next entries) (conj! done-u u) acc'))
       (persistent! acc))))
+
+(defn- unique-simple-edge-tuples
+  "Extracts unique undirected non-loop edges as lightweight `[w u v]` tuples."
+  [g]
+  (loop [entries (seq (:out-edges g))
+         done-u  (transient #{})
+         acc     (transient [])]
+    (if-let [[u nbrs] (first entries)]
+      (let [acc' (reduce-kv (fn [a v w]
+                              (if (or (= u v) (contains? done-u v))
+                                a
+                                (conj! a [w u v])))
+                            acc
+                            nbrs)]
+        (recur (next entries) (conj! done-u u) acc'))
+      (persistent! acc))))
+
+(defn- uf-find
+  "Finds the root of `x` in transient parent map `parents` with path halving."
+  [parents x]
+  (loop [ps   parents
+         curr x]
+    (let [p (get ps curr ::none)]
+      (if (or (= ::none p) (= p curr))
+        [ps curr]
+        (let [gp (get ps p ::none)]
+          (if (or (= ::none gp) (= gp p))
+            [ps p]
+            (recur (assoc! ps curr gp) gp)))))))
 
 (defn- make-result
   [edges algorithm zero add]
@@ -65,19 +89,34 @@
          zero   (get opts :zero 0)
          add    (get opts :add +)
          algo   (get opts :algorithm :kruskal)
-         edges  (sort (fn [e1 e2] (cmp (:weight e1) (:weight e2)))
-                      (unique-simple-edges g))
-         dsu0   (reduce dsu/add (dsu/disjoint-set) (keys (:nodes g)))
-         [_ mst-edges]
-         (reduce (fn [[d acc] {:keys [from to] :as edge}]
-                   (let [[d1 r1] (dsu/find d from)
-                         [d2 r2] (dsu/find d1 to)]
-                     (if (= r1 r2)
-                       [d2 acc]
-                       [(dsu/union d2 r1 r2) (conj! acc edge)])))
-                 [dsu0 (transient [])]
-                 edges)]
-     (make-result (persistent! mst-edges) algo zero add))))
+         n      (model/order g)
+         target (max 0 (dec n))
+         edges  (sort (fn [e1 e2] (cmp (nth e1 0) (nth e2 0)))
+                      (unique-simple-edge-tuples g))]
+     (loop [es      (seq edges)
+            parents (transient {})
+            ranks   (transient {})
+            acc     (transient [])
+            added   0]
+       (if (or (nil? es) (= added target))
+         (make-result (persistent! acc) algo zero add)
+         (let [[w u v]  (first es)
+               [ps1 r1] (uf-find parents u)
+               [ps2 r2] (uf-find ps1 v)]
+           (if (= r1 r2)
+             (recur (next es) ps2 ranks acc added)
+             (let [rk1 (get ranks r1 0)
+                   rk2 (get ranks r2 0)
+                   [ps3 rks3]
+                   (cond
+                     (< rk1 rk2) [(assoc! ps2 r1 r2) ranks]
+                     (> rk1 rk2) [(assoc! ps2 r2 r1) ranks]
+                     :else       [(assoc! ps2 r2 r1) (assoc! ranks r1 (inc rk1))])]
+               (recur (next es)
+                      ps3
+                      rks3
+                      (conj! acc {:from u :to v :weight w})
+                      (inc added))))))))))
 
 (defn maximum-spanning-tree
   "Computes a Maximum Spanning Tree (or Forest) of undirected graph `g`.
@@ -95,12 +134,15 @@
 ;; =============================================================================
 
 (defn- push-incident-edges
-  [heap out u visited]
-  (reduce-kv (fn [h v w]
+  [heap best-w out u visited cmp]
+  (reduce-kv (fn [[h bw] v w]
                (if (or (= u v) (contains? visited v))
-                 h
-                 (pq/push h [w u v])))
-             heap
+                 [h bw]
+                 (let [prev (get bw v ::inf)]
+                   (if (or (= ::inf prev) (neg? (cmp w prev)))
+                     [(pq/push h [w u v]) (assoc! bw v w)]
+                     [h bw]))))
+             [heap best-w]
              (get out u {})))
 
 (defn prim
@@ -129,26 +171,28 @@
                       (cons start (remove #(= % start) ks))
                       ks))
          pq-cmp   (fn [[w1 _ _] [w2 _ _]] (<= (cmp w1 w2) 0))]
-     (loop [remaining all-ns
-            visited   #{}
+     (loop [remaining (seq all-ns)
+            visited   (transient #{})
+            best-w    (transient {})
             mst-edges (transient [])]
        (if-let [seed (first remaining)]
          (if (contains? visited seed)
-           (recur (rest remaining) visited mst-edges)
-           (let [vis0  (conj visited seed)
-                 heap0 (push-incident-edges (pq/heap pq-cmp) out seed vis0)
-                 [vis' edges']
+           (recur (next remaining) visited best-w mst-edges)
+           (let [vis0          (conj! visited seed)
+                 [heap0 bw0]   (push-incident-edges (pq/heap pq-cmp) best-w out seed vis0 cmp)
+                 [vis' bw' edges']
                  (loop [h   heap0
                         vis vis0
+                        bw  bw0
                         acc mst-edges]
                    (if-let [[[w u v] h'] (pq/pop h)]
                      (if (contains? vis v)
-                       (recur h' vis acc)
-                       (let [vis1 (conj vis v)
-                             h1   (push-incident-edges h' out v vis1)]
-                         (recur h1 vis1 (conj! acc {:from u :to v :weight w}))))
-                     [vis acc]))]
-             (recur (rest remaining) vis' edges')))
+                       (recur h' vis bw acc)
+                       (let [vis1      (conj! vis v)
+                             [h1 bw1]  (push-incident-edges h' bw out v vis1 cmp)]
+                         (recur h1 vis1 bw1 (conj! acc {:from u :to v :weight w}))))
+                     [vis bw acc]))]
+             (recur (next remaining) vis' bw' edges')))
          (make-result (persistent! mst-edges) :prim zero add))))))
 
 ;; =============================================================================
