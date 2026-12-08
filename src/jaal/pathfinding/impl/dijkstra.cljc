@@ -15,8 +15,42 @@
   ([g from to]
    (shortest-path g from to {}))
   ([g from to opts]
-   (let [zero (get opts :zero 0)]
-     (a-star/shortest-path g from to (fn [_ _] zero) opts))))
+   (when (and (model/has-node? g from) (model/has-node? g to))
+     (let [zero (get opts :zero 0)]
+       (if (= from to)
+         (path/make-path [from] zero)
+         (let [add    (get opts :add +)
+               cmp    (get opts :compare compare)
+               out    (:out-edges g)
+               pq-cmp (fn [[d1 _] [d2 _]] (<= (cmp d1 d2) 0))]
+           (loop [frontier (pq/push (pq/heap pq-cmp) [zero from])
+                  dists    (transient {from zero})
+                  parents  (transient {})
+                  settled  (transient #{})]
+             (when-let [[[d-curr curr] rest-pq] (pq/pop frontier)]
+               (cond
+                 (= curr to)
+                 (path/make-path (path/reconstruct-nodes (persistent! parents) from to) d-curr)
+
+                 (contains? settled curr)
+                 (recur rest-pq dists parents settled)
+
+                 :else
+                 (let [settled' (conj! settled curr)
+                       [pq' dists' parents']
+                       (reduce-kv (fn [[q-acc ds ps] nxt w]
+                                    (if (contains? settled' nxt)
+                                      [q-acc ds ps]
+                                      (let [cand (add d-curr w)
+                                            prev (get ds nxt ::inf)]
+                                        (if (or (= ::inf prev) (neg? (cmp cand prev)))
+                                          [(pq/push q-acc [cand nxt])
+                                           (assoc! ds nxt cand)
+                                           (assoc! ps nxt curr)]
+                                          [q-acc ds ps]))))
+                                  [rest-pq dists parents]
+                                  (get out curr {}))]
+                   (recur pq' dists' parents' settled')))))))))))
 
 (defn implicit-shortest-path
   "Finds a shortest path in an implicit weighted graph using Dijkstra's algorithm.
@@ -43,12 +77,12 @@
            out    (:out-edges g)
            pq-cmp (fn [[d1 _] [d2 _]] (<= (cmp d1 d2) 0))]
        (loop [frontier (pq/push (pq/heap pq-cmp) [zero from])
-              dists    {from zero}
-              settled  #{}]
+              dists    (transient {from zero})
+              settled  (transient #{})]
          (if-let [[[d-curr curr] rest-pq] (pq/pop frontier)]
            (if (contains? settled curr)
              (recur rest-pq dists settled)
-             (let [settled' (conj settled curr)
+             (let [settled' (conj! settled curr)
                    [pq' dists']
                    (reduce-kv (fn [[q-acc ds] nxt w]
                                 (if (contains? settled' nxt)
@@ -56,12 +90,12 @@
                                   (let [cand (add d-curr w)
                                         prev (get ds nxt ::inf)]
                                     (if (or (= ::inf prev) (neg? (cmp cand prev)))
-                                      [(pq/push q-acc [cand nxt]) (assoc ds nxt cand)]
+                                      [(pq/push q-acc [cand nxt]) (assoc! ds nxt cand)]
                                       [q-acc ds]))))
                               [rest-pq dists]
                               (get out curr {}))]
                (recur pq' dists' settled')))
-           dists))))))
+           (persistent! dists)))))))
 
 (defn widest-path
   "Finds the maximum-capacity (bottleneck) path from `from` to `to` in `g`,
