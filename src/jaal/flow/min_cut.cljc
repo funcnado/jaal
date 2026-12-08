@@ -23,7 +23,7 @@
 
 (defn s-t-min-cut
   "Computes the minimum s-t cut separating `source` from `sink` in `g`.
-   Accepts the same `opts` as `jaal.flow.impl.max-flow/max-flow`.
+   Accepts the same `opts` as `jaal.flow/max-flow`.
    Returns `{:cut-value val, :source-side #{...}, :sink-side #{...}}`."
   ([g source sink]
    (s-t-min-cut g source sink {}))

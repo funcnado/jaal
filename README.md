@@ -12,7 +12,7 @@ A comprehensive, pure-functional graph and network analysis library for **Clojur
 
 ## Design Goals
 
-* **Zero runtime dependencies** — pure persistent data structures across **79 `.cljc` namespaces**, verified on JVM Clojure and Babashka, and `.cljc`-portable to ClojureScript.
+* **Zero runtime dependencies** — pure persistent data structures across **79 `.cljc` namespaces**, verified on JVM Clojure, ClojureScript (Node.js), and Babashka.
 * **Data-first, REPL-friendly API** — dual adjacency indexing (`:out-edges` + `:in-edges`) for O(1) transpose and fast bidirectional traversal, designed for `->` threading.
 * **Pure rendering & I/O** — every serializer, parser, and renderer operates strictly on pure strings and Clojure data (`graph ↔ string/data`) with no baked-in file I/O, keeping all namespaces portable.
 * **Battle-tested** — unit and property-based (`test.check`) tests across every algorithm category.
