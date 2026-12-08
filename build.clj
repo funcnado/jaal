@@ -1,8 +1,9 @@
 (ns build
-  (:require [clojure.tools.build.api :as b]))
+  (:require [clojure.tools.build.api :as b]
+            [deps-deploy.deps-deploy :as dd]))
 
 (def lib 'io.github.funcnado/jaal)
-(def version "0.1.0-SNAPSHOT")
+(def version "0.1.0")
 (def class-dir "target/classes")
 (def basis (delay (b/create-basis {:project "deps.edn"})))
 (def jar-file (format "target/%s-%s.jar" (name lib) version))
@@ -39,3 +40,10 @@
               :version   version
               :jar-file  jar-file
               :class-dir class-dir}))
+
+(defn deploy [_]
+  (jar nil)
+  (dd/deploy {:installer :remote
+              :artifact  (b/resolve-path jar-file)
+              :pom-file  (b/pom-path {:lib       lib
+                                      :class-dir class-dir})}))

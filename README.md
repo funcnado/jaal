@@ -1,5 +1,7 @@
 # Jaal
 
+[![Clojars Project](https://img.shields.io/clojars/v/io.github.funcnado/jaal.svg)](https://clojars.org/io.github.funcnado/jaal)
+[![cljdoc badge](https://cljdoc.org/badge/io.github.funcnado/jaal)](https://cljdoc.org/d/io.github.funcnado/jaal)
 [![Tests](https://github.com/funcnado/jaal/actions/workflows/test.yml/badge.svg)](https://github.com/funcnado/jaal/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -19,13 +21,31 @@ A comprehensive, pure-functional graph and network analysis library for **Clojur
 
 ## Installation
 
-Add Jaal to your `deps.edn` (replace `<git-sha>` with the latest commit SHA from `main`):
+Add Jaal to your `deps.edn` from Clojars:
+
+```clojure
+{:deps
+ {io.github.funcnado/jaal {:mvn/version "0.1.0"}}}
+```
+
+Or pull a specific tag / commit directly from GitHub:
 
 ```clojure
 {:deps
  {io.github.funcnado/jaal {:git/url "https://github.com/funcnado/jaal"
+                           :git/tag "v0.1.0"
                            :git/sha "<git-sha>"}}}
 ```
+
+## Documentation & Guides
+
+Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.github.funcnado/jaal):
+
+* [Graph Basics, Models & Transforms](doc/getting-started.md)
+* [Traversal, Connectivity & Spanning Trees](doc/traversal-and-connectivity.md)
+* [Pathfinding, Custom Weights, Flow & Matching](doc/pathfinding-and-flow.md)
+* [Centrality, Health, Communities & Approximation](doc/centrality-and-communities.md)
+* [Properties, Generators, Grids & Pure I/O](doc/properties-and-io.md)
 
 ## Quick Start
 
@@ -148,8 +168,9 @@ clojure -M:coverage
 # Start REPL with dev tools (Portal, Criterium)
 clj -M:dev
 
-# Build JAR
+# Build JAR / deploy to Clojars
 clojure -T:build jar
+CLOJARS_USERNAME=funcnado CLOJARS_PASSWORD=<deploy-token> clojure -T:build deploy
 ```
 
 ## License

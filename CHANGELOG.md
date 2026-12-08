@@ -2,7 +2,7 @@
 
 All notable changes to Jaal will be documented in this file.
 
-## Unreleased (`0.1.0-SNAPSHOT`)
+## 0.1.0 — 2026-12-07
 
 ### Added
 - **Core Model & Data Structures** (`jaal.core`, `jaal.model`, `jaal.disjoint-set`): Directed and undirected dual-adjacency `Graph` with O(1) transpose, Union-Find Disjoint Set, and internal `.cljc` Pairing Heap, FIFO Queue, HyperLogLog, and deterministic Mulberry32 PRNG.

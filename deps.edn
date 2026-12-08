@@ -28,5 +28,6 @@
              :extra-deps  {cloverage/cloverage    {:mvn/version "1.2.4"}
                            org.clojure/test.check {:mvn/version "1.1.1"}}
              :main-opts   ["-m" "cloverage.coverage" "--no-html" "--summary" "-p" "src" "-s" "test"]}
-  :build    {:deps       {io.github.clojure/tools.build {:mvn/version "0.10.6"}}
+  :build    {:deps       {io.github.clojure/tools.build {:mvn/version "0.10.6"}
+                          slipset/deps-deploy           {:mvn/version "0.2.2"}}
              :ns-default build}}}
