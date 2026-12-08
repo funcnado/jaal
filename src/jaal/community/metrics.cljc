@@ -276,7 +276,7 @@
                                              c
                                              (recur (inc j)
                                                     (if (contains? anbr (nth nv j)) (inc c) c))))]
-                                (recur (inc i) c'))))]
+                                (recur (inc i) (long c')))))]
                    (assoc acc u ts)))
                {}
                adj)))
@@ -307,7 +307,7 @@
                                         c
                                         (recur (inc j)
                                                (if (contains? anbr (nth nbrs j)) (inc c) c))))]
-                           (recur (inc i) c'))))]
+                           (recur (inc i) (long c')))))]
           (/ (double (* 2 closed)) (double (* k (dec k)))))))))
 
 (defn average-clustering-coefficient

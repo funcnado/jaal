@@ -76,7 +76,7 @@
                                               aps)]
                             (recur rest-call tm ds lw' brs' aps')))))
                     [tm ds lw brs aps]))]
-            (recur (rest remaining) tm ds lw brs aps)))
+            (recur (rest remaining) (long tm) ds lw brs aps)))
         {:bridges             (persistent! bridges)
          :articulation-points ap-set}))))
 

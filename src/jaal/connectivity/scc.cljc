@@ -81,7 +81,7 @@
                             (recur rest-call ic idxs lows' on-s' ts' (conj! out-sccs comp)))
                           (recur rest-call ic idxs lows' on-s ts out-sccs))))
                     [ic idxs lows on-s ts out-sccs]))]
-            (recur (rest remaining) ic idxs lows on-s ts out-sccs)))
+            (recur (rest remaining) (long ic) idxs lows on-s ts out-sccs)))
         (persistent! sccs)))))
 
 (defn- finish-order

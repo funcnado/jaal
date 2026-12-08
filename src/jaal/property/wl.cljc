@@ -67,7 +67,7 @@
               h2' (imul32 (bit-xor h2 (+ c (* i 31))) 0x27d4eb2d)
               h3' (imul32 (bit-xor h3 (+ (* c 17) i)) 0x165667b1)
               h4' (imul32 (bit-xor h4 (bit-xor c (u32 (* i 0x9e3779b1)))) 0x9e3779b1)]
-          (recur (inc i) h1' h2' h3' h4'))))))
+          (recur (inc i) (long h1') (long h2') (long h3') (long h4')))))))
 
 ;; =============================================================================
 ;; Weisfeiler-Lehman Color Refinement & Hashing
