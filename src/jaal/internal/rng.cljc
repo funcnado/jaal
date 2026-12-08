@@ -1,4 +1,4 @@
-(ns jaal.internal.rng
+(ns ^:no-doc jaal.internal.rng
   "Pure-functional, `.cljc`-portable deterministic PRNG (Mulberry32).
 
    Produces bit-for-bit identical sequences across Clojure (JVM),

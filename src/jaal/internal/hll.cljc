@@ -1,4 +1,4 @@
-(ns jaal.internal.hll
+(ns ^:no-doc jaal.internal.hll
   "Pure-Clojure HyperLogLog cardinality estimator (`.cljc`).
 
    Uses `2^10 = 1024` registers (standard error ~3.25%, fixed O(1) space) with

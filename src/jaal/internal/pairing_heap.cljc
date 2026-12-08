@@ -1,4 +1,4 @@
-(ns jaal.internal.pairing-heap
+(ns ^:no-doc jaal.internal.pairing-heap
   "Persistent Pairing Heap priority queue.
 
    Provides O(1) `push`, `peek`, and `merge`, and O(log n) amortized `pop`.

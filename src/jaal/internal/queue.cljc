@@ -1,4 +1,4 @@
-(ns jaal.internal.queue
+(ns ^:no-doc jaal.internal.queue
   "Portable persistent FIFO queue helpers for Clojure and ClojureScript.
 
    Wraps the built-in `PersistentQueue` with O(1) enqueue, peek, and dequeue."

@@ -1,5 +1,8 @@
 # Jaal
 
+[![Tests](https://github.com/funcnado/jaal/actions/workflows/test.yml/badge.svg)](https://github.com/funcnado/jaal/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 > **جال** • (*jāl*)
 > *noun*
 > 1. net, web, network, mesh
@@ -13,6 +16,16 @@ A comprehensive, pure-functional graph and network analysis library for **Clojur
 * **Data-first, REPL-friendly API** — dual adjacency indexing (`:out-edges` + `:in-edges`) for O(1) transpose and fast bidirectional traversal, designed for `->` threading.
 * **Pure rendering & I/O** — every serializer, parser, and renderer operates strictly on pure strings and Clojure data (`graph ↔ string/data`) with no baked-in file I/O, keeping all namespaces portable.
 * **Battle-tested** — unit and property-based (`test.check`) tests across every algorithm category.
+
+## Installation
+
+Add Jaal to your `deps.edn` (replace `<git-sha>` with the latest commit SHA from `main`):
+
+```clojure
+{:deps
+ {io.github.funcnado/jaal {:git/url "https://github.com/funcnado/jaal"
+                           :git/sha "<git-sha>"}}}
+```
 
 ## Quick Start
 
@@ -87,9 +100,9 @@ All **13 core categories (117 / 117 items)** are implemented. See [ROADMAP.md](R
 
 | Category | Key Namespaces | Highlights |
 | :--- | :--- | :--- |
-| **Core Model & Structures** | `jaal.core`, `jaal.model`, `jaal.internal.*` | Dual-adjacency `Graph`, O(1) `transpose`, Pairing Heap, Disjoint Set, HyperLogLog, deterministic Mulberry32 RNG |
-| **Transforms & Operations** | `jaal.transform`, `jaal.operation` | Map/filter/merge, subgraph, contract, union/intersection/difference, Cartesian/tensor products, VF2 isomorphism |
-| **Traversal** | `jaal.traversal` | BFS, DFS, foldable traversal, topological sort (Kahn & lexicographical), implicit search |
+| **Core Model & Structures** | `jaal.core`, `jaal.model`, `jaal.disjoint-set` | Dual-adjacency `Graph`, O(1) `transpose`, Union-Find Disjoint Set, internal Pairing Heap, HyperLogLog, deterministic Mulberry32 RNG |
+| **Transforms & Operations** | `jaal.transform` | Map/filter/merge, subgraph, contract, quotient, line graph, union/intersection/difference, Cartesian/tensor products, VF2 isomorphism |
+| **Traversal** | `jaal.traversal`, `jaal.traversal.*` | BFS, DFS, foldable traversal, topological sort (Kahn & lexicographical), implicit search |
 | **Pathfinding** | `jaal.pathfinding`, `jaal.pathfinding.*` | Dijkstra, A*, bidirectional, Bellman-Ford, Floyd-Warshall, Johnson, Yen's K-shortest, Suurballe, Brandes, LCA, Chinese Postman |
 | **Connectivity & MST** | `jaal.connectivity`, `jaal.mst` | Tarjan/Kosaraju SCCs, bridges, articulation points, K-core, Kruskal, Prim, Boruvka, Chu-Liu/Edmonds, HyperLogLog reachability |
 | **Flow, Cuts & Matching** | `jaal.flow`, `jaal.matching` | Edmonds-Karp, Dinic, Push-Relabel, Stoer-Wagner, Karger-Stein, Successive Shortest Path, Network Simplex, Hopcroft-Karp, Hungarian, Blossom, Gale-Shapley |
