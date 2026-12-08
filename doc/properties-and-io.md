@@ -1,8 +1,8 @@
-# Properties, Analysis, Communities & Pure I/O
+# Properties, Generators, Grids & Pure I/O
 
-## Structural Properties & Planarity
+## Structural Properties, Planarity & Coloring
 
-`jaal.property` checks structural invariants, coloring, cliques, treewidth, exact planarity, and Weisfeiler-Lehman graph hashes:
+`jaal.property` checks structural invariants, coloring, cliques, treewidth, exact planarity, and 128-bit Weisfeiler-Lehman graph hashes:
 
 ```clojure
 (require '[jaal.generator.classic :as classic]
@@ -19,45 +19,10 @@
 ;; Exact vertex coloring (DSATUR + branch-and-bound)
 (prop/coloring-exact (classic/petersen))
 ;; => {:chromatic-number 3, :colors {0 1, ...}, :timed-out? false}
+
+;; 128-bit Weisfeiler-Lehman structural fingerprint
+(prop/graph-hash (classic/petersen))
 ```
-
-## Centrality, Health & Community Detection
-
-```clojure
-(require '[jaal.centrality :as cent]
-         '[jaal.health :as health]
-         '[jaal.community :as comm])
-
-(def g (classic/barbell 6 2))
-
-(cent/pagerank g)
-(health/diameter g)        ;; => 5
-(health/assortativity g)
-
-(def part (comm/leiden g {:seed 42}))
-(comm/modularity g part)   ;; => ~0.494
-(comm/sizes part)
-```
-
-`jaal.community` includes `louvain`, `leiden`, `label-propagation`, `walktrap`, `infomap`, `girvan-newman`, `clique-percolation`, `fluid-communities`, and `local-community`, plus `modularity`, `nmi`, `count-triangles`, `clustering-coefficient`, and `transitivity`.
-
-## Approximation Algorithms for Large Graphs
-
-When exact all-pairs metrics (`health/diameter`, `cent/betweenness`, `cent/closeness`) or NP-hard problems become too expensive on large networks, `jaal.approximate` provides seeded randomized and heuristic alternatives:
-
-```clojure
-(require '[jaal.approximate :as approx]
-         '[jaal.generator.random :as rng-gen])
-
-(def big (rng-gen/barabasi-albert 500 3 {:seed 42}))
-
-(approx/diameter big {:sweeps 6 :seed 42})           ;; multi-sweep lower bound
-(approx/betweenness big {:samples 32 :seed 42})      ;; sampled Brandes
-(approx/transitivity big {:samples 500 :seed 42})    ;; wedge sampling
-(approx/vertex-cover big)                            ;; 2-approx via maximal matching
-```
-
-For large directed graphs, `jaal.connectivity/reachability-counts-estimate` also provides O(V)-space HyperLogLog reachability estimates.
 
 ## Generators, 2D Grids & Mazes
 
@@ -111,6 +76,8 @@ Every renderer and I/O namespace is **100% pure** (`graph ↔ string/data`) with
          '[jaal.io.edn :as edn-io]
          '[jaal.io.json :as json-io]
          '[jaal.io.graphml :as graphml])
+
+(def g (classic/barbell 6 2))
 
 ;; Highlight a path in Graphviz DOT or Mermaid
 (dot/to-dot g {:rankdir         "LR"

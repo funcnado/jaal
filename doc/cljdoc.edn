@@ -4,6 +4,7 @@
    [["Graph Basics, Models & Transforms" {:file "doc/getting-started.md"}]
     ["Traversal, Connectivity & Spanning Trees" {:file "doc/traversal-and-connectivity.md"}]
     ["Pathfinding, Custom Weights, Flow & Matching" {:file "doc/pathfinding-and-flow.md"}]
-    ["Properties, Analysis, Communities & Pure I/O" {:file "doc/analysis-and-io.md"}]]]
+    ["Centrality, Health, Communities & Approximation" {:file "doc/centrality-and-communities.md"}]
+    ["Properties, Generators, Grids & Pure I/O" {:file "doc/properties-and-io.md"}]]]
   ["Changelog" {:file "CHANGELOG.md"}]
   ["Roadmap" {:file "ROADMAP.md"}]]}
