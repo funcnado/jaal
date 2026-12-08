@@ -137,6 +137,7 @@ Generate a synthetic Stochastic Block Model (SBM) with known planted communities
  :louvain-q    (comm/modularity sbm p-louvain)
  :infomap-q    (comm/modularity sbm p-infomap)
  :leiden-vs-louvain-nmi (comm/nmi p-leiden p-louvain)}
+;; => {:leiden-q ~0.581, :louvain-q ~0.581, :infomap-q ~0.513, :leiden-vs-louvain-nmi 1.0}
 
 ;; Export communities as Graphviz cluster subgraphs
 (def clusters

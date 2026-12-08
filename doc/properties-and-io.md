@@ -28,8 +28,8 @@
 
 | Namespace | Highlights |
 | :--- | :--- |
-| `jaal.generator.classic` | `complete`, `cycle`, `path`, `star`, `wheel`, `hypercube`, `grid-2d`, Platonic solids (`tetrahedron`, `cube`, `octahedron`, `dodecahedron`, `icosahedron`), `petersen`, `tutte`, `barbell`, `lollipop`, `turan` |
-| `jaal.generator.random` | `erdos-renyi-gnp`, `erdos-renyi-gnm`, `barabasi-albert`, `watts-strogatz`, `sbm`, `dcsbm`, `hsbm`, `rmat`, `kronecker`, `random-regular`, `configuration-model`, `geometric-2d`, `waxman` |
+| `jaal.generator.classic` | `complete`, `cycle-graph`, `path`, `star`, `wheel`, `hypercube`, `grid-2d`, Platonic solids (`tetrahedron`, `cube`, `octahedron`, `dodecahedron`, `icosahedron`), `petersen`, `tutte`, `barbell`, `lollipop`, `turan` |
+| `jaal.generator.random` | `erdos-renyi-gnp`, `erdos-renyi-gnm`, `barabasi-albert`, `watts-strogatz`, `sbm`, `dcsbm`, `hsbm`, `rmat`, `kronecker`, `random-regular`, `configuration-model`, `geometric`, `geometric-nd`, `waxman` |
 | `jaal.grid` | 2D & toroidal lattices via `from-2d` with `:rook`, `:queen`, `:bishop`, `:knight`, or custom offsets; walkability predicates (`avoiding`, `walkable`, `including`); Manhattan/Chebyshev/Octile & toroidal heuristics |
 | `jaal.generator.maze` | 12 spanning-tree maze generators: `binary-tree`, `sidewinder`, `recursive-backtracker`, `hunt-and-kill`, `aldous-broder`, `wilson`, `kruskal`, `prim-simplified`, `prim-true`, `ellers`, `growing-tree`, `recursive-division` |
 
