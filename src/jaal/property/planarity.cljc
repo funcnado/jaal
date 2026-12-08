@@ -1,341 +1,745 @@
 (ns jaal.property.planarity
-  "Exact planarity testing, combinatorial planar embeddings, face extraction,
-   and Kuratowski (K5 / K3,3 subdivision) witnesses for undirected graphs.
+  "Exact linear-time planarity testing, combinatorial planar embeddings, face
+   extraction, and Kuratowski (K5 / K3,3 subdivision) witnesses for undirected
+   graphs.
 
-   Uses biconnected component decomposition + the exact
-   Demoucron-Malgrange-Pertuiset (DMP) face-splitting algorithm (O(V^2))."
-  (:require [jaal.internal.queue :as q]
-            [jaal.model :as model]
+   Uses Brandes' Left-Right Planarity Algorithm (O(V) time, O(V) space) with
+   stack-safe iterative traversals and portable typed integer arrays."
+  (:require [jaal.model :as model]
             [jaal.property.bipartite :as bipartite]))
 
 ;; =============================================================================
-;; Simple Graph Helpers & Iterative Biconnected Components
+;; Portable Primitive Int-Array Helpers
 ;; =============================================================================
 
-(defn- simple-adj
-  "Extracts loopless undirected adjacency `{u #{nbrs}}`."
-  [g]
-  (reduce-kv (fn [m u _]
-               (assoc m u (disj (set (keys (get-in g [:out-edges u]))) u)))
-             {}
-             (:nodes g)))
+(defn- make-ints
+  [n]
+  #?(:clj (int-array (int n))
+     :cljs (js/Int32Array. n)))
 
-(defn- biconnected-blocks
-  "Decomposes simple undirected adjacency `adj` into edge-disjoint biconnected
-   components (blocks), each represented as a vector of `[u v]` pairs.
-   Iterative Tarjan DFS — stack-safe on deep graphs."
-  [adj]
-  (let [nodes (keys adj)]
-    (loop [remaining nodes
-           disc      {}
-           low       {}
-           time      0
-           blocks    []]
-      (if-let [root (first remaining)]
-        (if (contains? disc root)
-          (recur (rest remaining) disc low time blocks)
-          (let [[disc' low' time' blocks']
-                (loop [call-stack [[root nil (seq (get adj root))]]
-                       edge-stack []
-                       d          (assoc disc root time)
-                       l          (assoc low root time)
-                       t          (inc time)
-                       blks       blocks]
-                  (if (empty? call-stack)
-                    [d l t blks]
-                    (let [[u parent nbrs] (peek call-stack)]
-                      (if-let [v (first nbrs)]
-                        (let [cs1 (conj (pop call-stack) [u parent (next nbrs)])]
-                          (cond
-                            (= v parent)
-                            (recur cs1 edge-stack d l t blks)
-
-                            (not (contains? d v))
-                            (recur (conj cs1 [v u (seq (get adj v))])
-                                   (conj edge-stack [u v])
-                                   (assoc d v t)
-                                   (assoc l v t)
-                                   (inc t)
-                                   blks)
-
-                            (< (get d v) (get d u))
-                            (recur cs1
-                                   (conj edge-stack [u v])
-                                   d
-                                   (update l u min (get d v))
-                                   t
-                                   blks)
-
-                            :else
-                            (recur cs1 edge-stack d l t blks)))
-                        ;; Finished exploring all neighbors of u
-                        (let [cs1 (pop call-stack)]
-                          (if (nil? parent)
-                            (recur cs1 edge-stack d l t blks)
-                            (let [lu   (get l u)
-                                  dp   (get d parent)
-                                  l1   (update l parent min lu)]
-                              (if (>= lu dp)
-                                ;; Pop edges up to and including [parent u]
-                                (let [[blk es']
-                                      (loop [es  edge-stack
-                                             acc []]
-                                        (let [e   (peek es)
-                                              es1 (pop es)
-                                              a1  (conj acc e)]
-                                          (if (= e [parent u])
-                                            [a1 es1]
-                                            (recur es1 a1))))]
-                                  (recur cs1 es' d l1 t (conj blks blk)))
-                                (recur cs1 edge-stack d l1 t blks)))))))))]
-            (recur (rest remaining) disc' low' time' blocks')))
-        blocks))))
-
-;; =============================================================================
-;; DMP (Demoucron-Malgrange-Pertuiset) Exact Block Embedding
-;; =============================================================================
-
-(defn- block-adj
-  [edges]
-  (reduce (fn [m [u v]]
-            (-> m
-                (update u (fnil conj #{}) v)
-                (update v (fnil conj #{}) u)))
-          {}
-          edges))
-
-(defn- find-initial-cycle
-  "Finds any simple cycle `[v0 v1 ... vk-1]` in 2-connected adjacency `adj`."
-  [adj]
-  (let [start (first (keys adj))]
-    (loop [stack   [[start nil (seq (get adj start))]]
-           visited #{start}
-           parent  {}]
-      (let [[u p nbrs] (peek stack)]
-        (if-let [v (first nbrs)]
-          (let [st1 (conj (pop stack) [u p (next nbrs)])]
-            (cond
-              (= v p)
-              (recur st1 visited parent)
-
-              (contains? visited v)
-              ;; Found cycle: trace from u back to v via parent
-              (loop [curr u
-                     cyc  [u]]
-                (if (= curr v)
-                  cyc
-                  (let [par (get parent curr)]
-                    (recur par (conj cyc par)))))
-
-              :else
-              (recur (conj st1 [v u (seq (get adj v))])
-                     (conj visited v)
-                     (assoc parent v u))))
-          (recur (pop stack) visited parent))))))
-
-(defn- cycle-edge-set
-  [cyc]
-  (let [k (count cyc)]
-    (set (for [i (range k)]
-           (hash-set (nth cyc i) (nth cyc (mod (inc i) k)))))))
-
-(defn- compute-fragments
-  "Computes all bridges (fragments) of embedded subgraph `(h-nodes, h-edges)`
-   in 2-connected block `adj`."
-  [adj h-nodes h-edges]
-  ;; 1. Chord fragments: edges in adj \ h-edges with both endpoints in h-nodes
-  (let [chords (loop [us   (seq h-nodes)
-                      seen #{}
-                      acc  []]
-                 (if-let [u (first us)]
-                   (let [[s' a']
-                         (reduce (fn [[s a] v]
-                                   (if (contains? h-nodes v)
-                                     (let [ek (hash-set u v)]
-                                       (if (or (contains? h-edges ek) (contains? s ek))
-                                         [s a]
-                                         [(conj s ek)
-                                          (conj a {:type :chord :u u :v v :attachments #{u v}})]))
-                                     [s a]))
-                                 [seen acc]
-                                 (get adj u))]
-                     (recur (next us) s' a'))
-                   acc))
-        ;; 2. Component fragments: connected components of adj - h-nodes
-        outside (remove h-nodes (keys adj))
-        comps   (loop [rem outside
-                       vis #{}
-                       acc []]
-                  (if-let [start (first rem)]
-                    (if (contains? vis start)
-                      (recur (next rem) vis acc)
-                      (let [[knodes attach vis']
-                            (loop [frontier (q/enqueue q/empty-queue start)
-                                   kset     #{start}
-                                   att      #{}
-                                   vset     (conj vis start)]
-                              (if-let [[u rest-q] (q/dequeue frontier)]
-                                (let [[q' ks' at' vs']
-                                      (reduce (fn [[qa ks at vs] nb]
-                                                (condp contains? nb
-                                                  h-nodes [qa ks (conj at nb) vs]
-                                                  vs      [qa ks at vs]
-                                                  [(q/enqueue qa nb) (conj ks nb) at (conj vs nb)]))
-                                              [rest-q kset att vset]
-                                              (get adj u))]
-                                  (recur q' ks' at' vs'))
-                                [kset att vset]))]
-                        (recur (next rem) vis' (conj acc {:type        :comp
-                                                          :nodes       knodes
-                                                          :attachments attach}))))
-                    acc))]
-    (into chords comps)))
-
-(defn- find-fragment-path
-  "Finds a simple path `[a ... b]` inside fragment `frag` connecting two
-   distinct attachment vertices `a` and `b`."
-  [adj frag]
-  (if (= :chord (:type frag))
-    [(:u frag) (:v frag)]
-    (let [knodes (:nodes frag)
-          attach (:attachments frag)
-          a      (first attach)
-          x0     (some (fn [nb] (when (contains? knodes nb) nb)) (get adj a))]
-      ;; BFS through knodes from x0 until reaching a node adjacent to some b != a in attach
-      (loop [frontier (q/enqueue q/empty-queue x0)
-             parent   {x0 a}]
-        (let [[u rest-q] (q/dequeue frontier)
-              target-b   (some (fn [nb]
-                                 (when (and (contains? attach nb) (not= nb a)) nb))
-                               (get adj u))]
-          (if (some? target-b)
-            ;; Reconstruct path [a ... u target-b]
-            (loop [curr u
-                   rev  [target-b u]]
-              (let [p (get parent curr)]
-                (if (= p a)
-                  (vec (rseq (conj rev a)))
-                  (recur p (conj rev p)))))
-            (let [[q' p']
-                  (reduce (fn [[qa pa] nb]
-                            (if (and (contains? knodes nb) (not (contains? pa nb)))
-                              [(q/enqueue qa nb) (assoc pa nb u)]
-                              [qa pa]))
-                          [rest-q parent]
-                          (get adj u))]
-              (recur q' p'))))))))
-
-(defn- face-arc
-  "Returns inclusive slice along cyclic vector `face` from `idx-from` forward to `idx-to`."
-  [face idx-from idx-to]
-  (if (< idx-from idx-to)
-    (subvec face idx-from (inc idx-to))
-    (into (subvec face idx-from) (subvec face 0 (inc idx-to)))))
-
-(defn- vec-index-of
-  [v x]
-  (let [n (count v)]
-    (loop [i 0]
+(defn- make-ints-filled
+  [n v]
+  (let [#?(:clj ^ints a :cljs a) (make-ints n)
+        n (int n)
+        v (int v)]
+    (loop [i (int 0)]
       (when (< i n)
-        (if (= (nth v i) x)
-          i
-          (recur (inc i)))))))
+        (aset a i v)
+        (recur (inc i))))
+    a))
 
-(defn- split-face
-  "Splits cyclic simple face `face` along path `path` (`[a ... b]`) into `[f1 f2]`."
-  [face path]
-  (let [a     (first path)
-        b     (peek path)
-        idx-a (vec-index-of face a)
-        idx-b (vec-index-of face b)
-        inner (subvec path 1 (dec (count path)))
-        f1    (into (face-arc face idx-a idx-b) (rseq inner))
-        f2    (into (face-arc face idx-b idx-a) inner)]
-    [f1 f2]))
+;; =============================================================================
+;; Graph Packing (Simple Undirected Edges -> Flat Adjacency Lists)
+;; =============================================================================
 
-(defn- faces->embedding
-  "Converts a complete planar face list of a 2-connected block into its
-   combinatorial embedding `{u [nbr1 nbr2 ...]}`."
-  [faces]
-  (let [next-map
-        (reduce (fn [m face]
-                  (let [k (count face)]
-                    (reduce (fn [acc i]
-                              (let [a (nth face (mod (dec i) k))
-                                    u (nth face i)
-                                    b (nth face (mod (inc i) k))]
-                                (assoc-in acc [u a] b)))
-                            m
-                            (range k))))
-                {}
-                faces)]
-    (reduce-kv (fn [emb u transitions]
-                 (let [start (first (keys transitions))
-                       order (loop [curr start
-                                    acc  []]
-                               (let [acc' (conj acc curr)
-                                     nxt  (get transitions curr)]
-                                 (if (= nxt start)
-                                   acc'
-                                   (recur nxt acc'))))]
-                   (assoc emb u order)))
-               {}
-               next-map)))
+(defn- pack-undirected
+  "Packs simple undirected graph `g` (ignoring self-loops) into flat primitive
+   arrays. Returns `nil` immediately if Euler's bound `m > 3n - 6` fails."
+  [g]
+  (let [nodes     (vec (keys (:nodes g)))
+        n         (count nodes)
+        out-edges (:out-edges g)
+        node->idx (loop [i (int 0)
+                         m (transient {})]
+                    (if (< i n)
+                      (recur (inc i) (assoc! m (nth nodes i) i))
+                      (persistent! m)))
+        ;; Count simple edges first so we fail fast on Euler's bound
+        m         (loop [i (int 0)
+                         c (long 0)]
+                    (if (< i n)
+                      (let [u    (nth nodes i)
+                            nbrs (get out-edges u)
+                            c'   (long (if (seq nbrs)
+                                         (reduce-kv
+                                          (fn [acc v _]
+                                            (let [j (int (get node->idx v))]
+                                              (if (< i j) (inc (long acc)) (long acc))))
+                                          c
+                                          nbrs)
+                                         c))]
+                        (recur (inc i) c'))
+                      (int c)))]
+    (when (or (< n 3) (<= m (- (* 3 n) 6)))
+      (let [#?(:clj ^ints head :cljs head)       (make-ints-filled n -1)
+            #?(:clj ^ints he-to :cljs he-to)     (make-ints (* 2 m))
+            #?(:clj ^ints he-eid :cljs he-eid)   (make-ints (* 2 m))
+            #?(:clj ^ints he-next :cljs he-next) (make-ints-filled (* 2 m) -1)]
+        (loop [i   (int 0)
+               eid (long 0)]
+          (when (< i n)
+            (let [u    (nth nodes i)
+                  nbrs (get out-edges u)
+                  eid' (long (if (seq nbrs)
+                               (reduce-kv
+                                (fn [e v _]
+                                  (let [j (int (get node->idx v))]
+                                    (if (< i j)
+                                      (let [e  (int e)
+                                            h0 (* 2 e)
+                                            h1 (inc h0)]
+                                        (aset he-to h0 j)
+                                        (aset he-eid h0 e)
+                                        (aset he-next h0 (aget head i))
+                                        (aset head i h0)
+                                        (aset he-to h1 i)
+                                        (aset he-eid h1 e)
+                                        (aset he-next h1 (aget head j))
+                                        (aset head j h1)
+                                        (inc e))
+                                      (int e))))
+                                eid
+                                nbrs)
+                               eid))]
+              (recur (inc i) eid'))))
+        {:nodes   nodes
+         :n       n
+         :m       m
+         :head    head
+         :he-to   he-to
+         :he-eid  he-eid
+         :he-next he-next}))))
 
-(defn- dmp-embed-block
-  "Runs the exact DMP algorithm on a 2-connected block `edges`.
-   Returns combinatorial embedding `{u [nbrs ...]}` or `nil` if non-planar."
-  [edges]
-  (if (= 1 (count edges))
-    (let [[u v] (first edges)]
-      {u [v] v [u]})
-    (let [adj     (block-adj edges)
-          n       (count adj)
-          e-count (count edges)]
-      ;; Fast necessary Euler condition for simple 2-connected graphs (n >= 3)
-      (when (<= e-count (- (* 3 n) 6))
-        (let [init-cyc  (find-initial-cycle adj)
-              init-f0   init-cyc
-              init-f1   (vec (rseq init-cyc))
-              init-sets [(set init-f0) (set init-f1)]]
-          (loop [h-nodes   (set init-cyc)
-                 h-edges   (cycle-edge-set init-cyc)
-                 faces     [init-f0 init-f1]
-                 face-sets init-sets]
-            (if (>= (count h-edges) e-count)
-              (faces->embedding faces)
-              (let [frags (compute-fragments adj h-nodes h-edges)
-                    ;; Find fragment with minimum admissible face count
-                    chosen
-                    (reduce (fn [best frag]
-                              (let [att (:attachments frag)
-                                    adm (keep-indexed
-                                         (fn [fi fset]
-                                           (when (every? #(contains? fset %) att) fi))
-                                         face-sets)
-                                    cnt (count adm)]
-                                (cond
-                                  (zero? cnt)
-                                  (reduced :nonplanar)
+;; =============================================================================
+;; Brandes Left-Right Planarity: Phase 1 (DFS Orientation & Lowpoints)
+;; =============================================================================
 
-                                  (or (nil? best) (< cnt (:count best)))
-                                  {:frag frag :face-idx (first adm) :count cnt}
+(defn- update-parent-lowpt!
+  [#?(:clj ^ints lowpt :cljs lowpt)
+   #?(:clj ^ints lowpt2 :cljs lowpt2)
+   pe lp lp2]
+  (let [pe  (int pe)
+        lp  (int lp)
+        lp2 (int lp2)
+        plp (aget lowpt pe)]
+    (cond
+      (< lp plp)
+      (do
+        (aset lowpt2 pe (int (min plp lp2)))
+        (aset lowpt pe lp))
 
-                                  :else
-                                  best)))
-                            nil
-                            frags)]
-                (when (and (some? chosen) (not= :nonplanar chosen))
-                  (let [{:keys [frag face-idx]} chosen
-                        path      (find-fragment-path adj frag)
-                        [f1 f2]   (split-face (nth faces face-idx) path)
-                        faces'    (-> faces (assoc face-idx f1) (conj f2))
-                        fsets'    (-> face-sets (assoc face-idx (set f1)) (conj (set f2)))
-                        h-nodes'  (into h-nodes path)
-                        h-edges'  (reduce (fn [es [x y]] (conj es (hash-set x y)))
-                                          h-edges
-                                          (partition 2 1 path))]
-                    (recur h-nodes' h-edges' faces' fsets')))))))))))
+      (> lp plp)
+      (aset lowpt2 pe (int (min (aget lowpt2 pe) lp)))
+
+      :else
+      (aset lowpt2 pe (int (min (aget lowpt2 pe) lp2))))))
+
+(defn- lr-phase1!
+  "Iterative DFS1: orients all edges, computes 1-based `height`, `parent-edge`,
+   `lowpt`, `lowpt2`, `nesting-depth`, and DFS component `roots`."
+  [packed]
+  (let [n (int (:n packed))
+        m (int (:m packed))
+        #?(:clj ^ints head :cljs head)       (:head packed)
+        #?(:clj ^ints he-to :cljs he-to)     (:he-to packed)
+        #?(:clj ^ints he-eid :cljs he-eid)   (:he-eid packed)
+        #?(:clj ^ints he-next :cljs he-next) (:he-next packed)
+        #?(:clj ^ints height :cljs height)   (make-ints n)
+        #?(:clj ^ints parent-e :cljs parent-e) (make-ints-filled n -1)
+        #?(:clj ^ints etype :cljs etype)     (make-ints m)
+        #?(:clj ^ints esrc :cljs esrc)       (make-ints m)
+        #?(:clj ^ints edst :cljs edst)       (make-ints m)
+        #?(:clj ^ints lowpt :cljs lowpt)     (make-ints m)
+        #?(:clj ^ints lowpt2 :cljs lowpt2)   (make-ints m)
+        #?(:clj ^ints ndepth :cljs ndepth)   (make-ints m)
+        #?(:clj ^ints st-u :cljs st-u)       (make-ints n)
+        #?(:clj ^ints st-h :cljs st-h)       (make-ints n)
+        roots (loop [r   (int 0)
+                     acc (transient [])]
+                (if (< r n)
+                  (if (zero? (aget height r))
+                    (do
+                      (aset height r (int 1))
+                      (aset st-u 0 r)
+                      (aset st-h 0 (aget head r))
+                      (loop [sp (int 0)]
+                        (when (>= sp 0)
+                          (let [u (aget st-u sp)
+                                h (aget st-h sp)]
+                            (if (= h -1)
+                              ;; Finished vertex u: finalize parent edge nesting-depth & propagate lowpt
+                              (let [pe (aget parent-e u)]
+                                (when (not= pe -1)
+                                  (let [p   (aget esrc pe)
+                                        lp  (aget lowpt pe)
+                                        lp2 (aget lowpt2 pe)
+                                        nd  (if (< lp2 (aget height p))
+                                              (inc (* 2 lp))
+                                              (* 2 lp))]
+                                    (aset ndepth pe (int nd))
+                                    (let [ppe (aget parent-e p)]
+                                      (when (not= ppe -1)
+                                        (update-parent-lowpt! lowpt lowpt2 ppe lp lp2)))))
+                                (recur (dec sp)))
+                              (do
+                                (aset st-h sp (aget he-next h))
+                                (let [e (aget he-eid h)]
+                                  (if (not= 0 (aget etype e))
+                                    (recur sp)
+                                    (let [v  (aget he-to h)
+                                          hu (aget height u)
+                                          hv (aget height v)]
+                                      (aset esrc e u)
+                                      (aset edst e v)
+                                      (if (zero? hv)
+                                        ;; Tree edge u -> v
+                                        (let [sp' (inc sp)]
+                                          (aset etype e (int 1))
+                                          (aset parent-e v e)
+                                          (aset height v (int (inc hu)))
+                                          (aset lowpt e hu)
+                                          (aset lowpt2 e hu)
+                                          (aset st-u sp' v)
+                                          (aset st-h sp' (aget head v))
+                                          (recur sp'))
+                                        ;; Back edge u -> v
+                                        (do
+                                          (aset etype e (int 2))
+                                          (aset lowpt e hv)
+                                          (aset lowpt2 e hu)
+                                          (aset ndepth e (int (* 2 hv)))
+                                          (let [pe (aget parent-e u)]
+                                            (when (not= pe -1)
+                                              (update-parent-lowpt! lowpt lowpt2 pe hv hu)))
+                                          (recur sp)))))))))))
+                      (recur (inc r) (conj! acc r)))
+                    (recur (inc r) acc))
+                  (persistent! acc)))]
+    {:n        n
+     :m        m
+     :nodes    (:nodes packed)
+     :roots    roots
+     :height   height
+     :parent-e parent-e
+     :etype    etype
+     :esrc     esrc
+     :edst     edst
+     :lowpt    lowpt
+     :ndepth   ndepth}))
+
+(defn- bucket-sort-oriented!
+  "Rebuilds `oriented-head` / `oriented-next` in non-decreasing order of
+   `(key-fn e)` in O(n + m) time using counting/bucket sort. Keys must lie in
+   `[0, num-buckets)`."
+  [n m
+   #?(:clj ^ints esrc :cljs esrc)
+   #?(:clj ^ints o-head :cljs o-head)
+   #?(:clj ^ints o-next :cljs o-next)
+   #?(:clj ^ints b-head :cljs b-head)
+   #?(:clj ^ints b-next :cljs b-next)
+   num-buckets key-fn]
+  (let [n           (int n)
+        m           (int m)
+        num-buckets (int num-buckets)]
+    (loop [b (int 0)]
+      (when (< b num-buckets)
+        (aset b-head b (int -1))
+        (recur (inc b))))
+    (loop [e (int 0)]
+      (when (< e m)
+        (let [b (int (key-fn e))]
+          (aset b-next e (aget b-head b))
+          (aset b-head b e))
+        (recur (inc e))))
+    (loop [u (int 0)]
+      (when (< u n)
+        (aset o-head u (int -1))
+        (recur (inc u))))
+    (loop [b (dec num-buckets)]
+      (when (>= b 0)
+        (loop [e (aget b-head b)]
+          (when (not= e -1)
+            (let [nxt (aget b-next e)
+                  u   (aget esrc e)]
+              (aset o-next e (aget o-head u))
+              (aset o-head u e)
+              (recur nxt))))
+        (recur (dec b))))))
+
+;; =============================================================================
+;; Brandes Left-Right Planarity: Phase 2 (Conflict-Pair Testing)
+;; =============================================================================
+
+(defn- pair-lowest
+  #?(:clj ^long [^ints lowpt ^ints s-ll ^ints s-rl idx]
+     :cljs [lowpt s-ll s-rl idx])
+  (let [idx (int idx)
+        ll  (aget s-ll idx)
+        rl  (aget s-rl idx)]
+    (if (= ll -1)
+      (aget lowpt rl)
+      (if (= rl -1)
+        (aget lowpt ll)
+        (min (aget lowpt ll) (aget lowpt rl))))))
+
+(defn- add-constraints!
+  "Brandes Algorithm 4. Merges return edges of `e-i` with conflicting siblings
+   of `e`. Returns the new conflict stack top (`>= -1`), or `-2` if non-planar."
+  #?(:clj
+     [e-i e s-top
+      ^ints lowpt ^ints lowpt-e ^ints s-bot ^ints eref
+      ^ints s-ll ^ints s-lh ^ints s-rl ^ints s-rh]
+     :cljs
+     [e-i e s-top
+      lowpt lowpt-e s-bot eref
+      s-ll s-lh s-rl s-rh])
+  (let [e-i   (int e-i)
+        e     (int e)
+        sb-ei (aget s-bot e-i)
+        lp-e  (aget lowpt e)
+        lpe-e (aget lowpt-e e)
+        ;; Phase A: merge return edges of e-i into P.R
+        res-a (loop [top  (int s-top)
+                     p-rl (int -1)
+                     p-rh (int -1)]
+                (if (<= top sb-ei)
+                  [top p-rl p-rh]
+                  (let [ll0   (aget s-ll top)
+                        lh0   (aget s-lh top)
+                        rl0   (aget s-rl top)
+                        rh0   (aget s-rh top)
+                        swap? (not= ll0 -1)
+                        q-ll  (int (if swap? rl0 ll0))
+                        q-rl  (int (if swap? ll0 rl0))
+                        q-rh  (int (if swap? lh0 rh0))]
+                    (when (= q-ll -1)
+                      (if (> (aget lowpt q-rl) lp-e)
+                        (if (= p-rl -1)
+                          (recur (dec top) q-rl q-rh)
+                          (do
+                            (aset eref p-rl q-rh)
+                            (recur (dec top) q-rl p-rh)))
+                        (do
+                          (aset eref q-rl lpe-e)
+                          (recur (dec top) p-rl p-rh)))))))]
+    (if (nil? res-a)
+      -2
+      ;; Phase B: merge conflicting return edges of e_1..e_{i-1} into P.L
+      (let [sb-e  (aget s-bot e)
+            lp-ei (aget lowpt e-i)
+            top0  (int (nth res-a 0))
+            p-rl0 (int (nth res-a 1))
+            p-rh0 (int (nth res-a 2))]
+        (loop [top  top0
+               p-ll (int -1)
+               p-lh (int -1)
+               p-rl p-rl0
+               p-rh p-rh0]
+          (let [c-l (and (> top sb-e)
+                         (let [lh (aget s-lh top)]
+                           (and (not= lh -1) (> (aget lowpt lh) lp-ei))))
+                c-r (and (> top sb-e)
+                         (let [rh (aget s-rh top)]
+                           (and (not= rh -1) (> (aget lowpt rh) lp-ei))))]
+            (if-not (or c-l c-r)
+              ;; Push P onto S if non-empty
+              (if (or (not= p-ll -1) (not= p-rl -1))
+                (let [top' (inc top)]
+                  (aset s-ll top' (int p-ll))
+                  (aset s-lh top' (int p-lh))
+                  (aset s-rl top' (int p-rl))
+                  (aset s-rh top' (int p-rh))
+                  top')
+                top)
+              (let [ll0   (aget s-ll top)
+                    lh0   (aget s-lh top)
+                    rl0   (aget s-rl top)
+                    rh0   (aget s-rh top)
+                    swap? (and (not= rh0 -1) (> (aget lowpt rh0) lp-ei))
+                    q-ll  (int (if swap? rl0 ll0))
+                    q-lh  (int (if swap? rh0 lh0))
+                    q-rl  (int (if swap? ll0 rl0))
+                    q-rh  (int (if swap? lh0 rh0))]
+                (if (and (not= q-rh -1) (> (aget lowpt q-rh) lp-ei))
+                  -2 ;; Non-planar
+                  (let [;; Merge Q.R (below lowpt[e-i]) into P.R
+                        p-rh' (int (if (and (not= q-rl -1) (= p-rl -1)) q-rh p-rh))
+                        p-rl' (int (if (not= q-rl -1)
+                                     (do
+                                       (when (not= p-rl -1)
+                                         (aset eref p-rl q-rh))
+                                       q-rl)
+                                     p-rl))
+                        ;; Merge Q.L into P.L
+                        p-lh' (int (if (= p-ll -1) q-lh p-lh))
+                        p-ll' (int (do
+                                     (when (not= p-ll -1)
+                                       (aset eref p-ll q-lh))
+                                     q-ll))]
+                    (recur (dec top) p-ll' p-lh' p-rl' p-rh')))))))))))
+
+(defn- trim-back-edges!
+  "Brandes Algorithm 5. Removes back edges ending at ancestor `u` from the top
+   of conflict stack `S` (within `e`'s frame above `sb-e`). Returns new `s-top`."
+  #?(:clj
+     [u hu sb-e s-top
+      ^ints lowpt ^ints edst ^ints eref ^ints side
+      ^ints s-ll ^ints s-lh ^ints s-rl ^ints s-rh]
+     :cljs
+     [u hu sb-e s-top
+      lowpt edst eref side
+      s-ll s-lh s-rl s-rh])
+  (let [u    (int u)
+        hu   (int hu)
+        sb-e (int sb-e)
+        ;; Drop entire conflict pairs returning solely to u
+        top  (loop [top (int s-top)]
+               (if (and (> top sb-e)
+                        (= (pair-lowest lowpt s-ll s-rl top) hu))
+                 (let [ll (aget s-ll top)]
+                   (when (not= ll -1)
+                     (aset side ll (int -1)))
+                   (recur (dec top)))
+                 top))]
+    (when (> top sb-e)
+      (let [ll0 (aget s-ll top)
+            lh0 (aget s-lh top)
+            rl0 (aget s-rl top)
+            rh0 (aget s-rh top)
+            ;; Trim left interval
+            lh1 (int (loop [h lh0]
+                       (if (and (not= h -1) (= (aget edst h) u))
+                         (recur (aget eref h))
+                         h)))
+            ll1 (int (if (and (= lh1 -1) (not= ll0 -1))
+                       (do
+                         (aset eref ll0 rl0)
+                         (aset side ll0 (int -1))
+                         -1)
+                       ll0))
+            ;; Trim right interval
+            rh1 (int (loop [h rh0]
+                       (if (and (not= h -1) (= (aget edst h) u))
+                         (recur (aget eref h))
+                         h)))
+            rl1 (int (if (and (= rh1 -1) (not= rl0 -1))
+                       (do
+                         (aset eref rl0 ll1)
+                         (aset side rl0 (int -1))
+                         -1)
+                       rl0))]
+        (aset s-ll top ll1)
+        (aset s-lh top lh1)
+        (aset s-rl top rl1)
+        (aset s-rh top rh1)))
+    top))
+
+(defn- lr-phase2!
+  "Iterative DFS2: tests left-right planarity and records `eref` and `side`
+   constraints. Returns updated state map if planar, or `nil` if non-planar."
+  [st]
+  (let [n (int (:n st))
+        m (int (:m st))
+        #?(:clj ^ints height :cljs height)     (:height st)
+        #?(:clj ^ints parent-e :cljs parent-e) (:parent-e st)
+        #?(:clj ^ints etype :cljs etype)       (:etype st)
+        #?(:clj ^ints esrc :cljs esrc)         (:esrc st)
+        #?(:clj ^ints edst :cljs edst)         (:edst st)
+        #?(:clj ^ints lowpt :cljs lowpt)       (:lowpt st)
+        #?(:clj ^ints ndepth :cljs ndepth)     (:ndepth st)
+        #?(:clj ^ints o-head :cljs o-head)     (make-ints-filled n -1)
+        #?(:clj ^ints o-next :cljs o-next)     (make-ints-filled m -1)
+        #?(:clj ^ints b-head :cljs b-head)     (make-ints (+ (* 2 n) 2))
+        #?(:clj ^ints b-next :cljs b-next)     (make-ints m)
+        #?(:clj ^ints s-bot :cljs s-bot)       (make-ints-filled m -1)
+        #?(:clj ^ints lowpt-e :cljs lowpt-e)   (make-ints-filled m -1)
+        #?(:clj ^ints eref :cljs eref)         (make-ints-filled m -1)
+        #?(:clj ^ints side :cljs side)         (make-ints-filled m 1)
+        cap (+ m 2)
+        #?(:clj ^ints s-ll :cljs s-ll)         (make-ints cap)
+        #?(:clj ^ints s-lh :cljs s-lh)         (make-ints cap)
+        #?(:clj ^ints s-rl :cljs s-rl)         (make-ints cap)
+        #?(:clj ^ints s-rh :cljs s-rh)         (make-ints cap)
+        #?(:clj ^ints st-v :cljs st-v)         (make-ints n)
+        #?(:clj ^ints st-e :cljs st-e)         (make-ints n)
+        #?(:clj ^ints st-ret :cljs st-ret)     (make-ints n)]
+    ;; Sort outgoing oriented edges by non-decreasing nesting-depth
+    (bucket-sort-oriented! n m esrc o-head o-next b-head b-next (+ (* 2 n) 2)
+                           #(aget ndepth (int %)))
+    (when (loop [roots (:roots st)
+                 s-top (long -1)]
+            (if-let [r (first roots)]
+              (do
+                (aset st-v 0 (int r))
+                (aset st-e 0 (aget o-head (int r)))
+                (aset st-ret 0 (int 0))
+                (let [s-top'
+                      (long
+                       (loop [sp    (int 0)
+                              s-top s-top]
+                         (if (neg? sp)
+                           s-top
+                           (let [v    (aget st-v sp)
+                                 e-i  (aget st-e sp)
+                                 ret? (aget st-ret sp)]
+                             (cond
+                               ;; Returned from recursive DFS2 on tree edge e-i
+                               (= ret? 1)
+                               (let [s-top1 (long (if (< (aget lowpt e-i) (aget height v))
+                                                    (let [pe (aget parent-e v)]
+                                                      (if (= e-i (aget o-head v))
+                                                        (do
+                                                          (aset lowpt-e pe (aget lowpt-e e-i))
+                                                          s-top)
+                                                        (add-constraints!
+                                                         e-i pe s-top lowpt lowpt-e s-bot eref
+                                                         s-ll s-lh s-rl s-rh)))
+                                                    s-top))]
+                                 (if (= s-top1 -2)
+                                   -2
+                                   (do
+                                     (aset st-e sp (aget o-next e-i))
+                                     (aset st-ret sp (int 0))
+                                     (recur sp s-top1))))
+
+                               ;; Start next outgoing edge e-i of v
+                               (not= e-i -1)
+                               (do
+                                 (aset s-bot e-i (int s-top))
+                                 (if (= (aget etype e-i) 1)
+                                   ;; Tree edge: descend into w
+                                   (let [w   (aget edst e-i)
+                                         sp' (inc sp)]
+                                     (aset st-ret sp (int 1))
+                                     (aset st-v sp' w)
+                                     (aset st-e sp' (aget o-head w))
+                                     (aset st-ret sp' (int 0))
+                                     (recur sp' s-top))
+                                   ;; Back edge: push singleton conflict pair & integrate
+                                   (let [s-top1 (inc s-top)]
+                                     (aset lowpt-e e-i e-i)
+                                     (aset s-ll s-top1 (int -1))
+                                     (aset s-lh s-top1 (int -1))
+                                     (aset s-rl s-top1 e-i)
+                                     (aset s-rh s-top1 e-i)
+                                     (let [s-top2 (long (if (< (aget lowpt e-i) (aget height v))
+                                                          (let [pe (aget parent-e v)]
+                                                            (if (= e-i (aget o-head v))
+                                                              (do
+                                                                (aset lowpt-e pe (aget lowpt-e e-i))
+                                                                s-top1)
+                                                              (add-constraints!
+                                                               e-i pe s-top1 lowpt lowpt-e s-bot eref
+                                                               s-ll s-lh s-rl s-rh)))
+                                                          s-top1))]
+                                       (if (= s-top2 -2)
+                                         -2
+                                         (do
+                                           (aset st-e sp (aget o-next e-i))
+                                           (recur sp s-top2)))))))
+
+                               ;; Finished all outgoing edges of v
+                               :else
+                               (let [pe (aget parent-e v)]
+                                 (if (= pe -1)
+                                   (recur (dec sp) s-top)
+                                   (let [u      (aget esrc pe)
+                                         hu     (aget height u)
+                                         s-top1 (long (trim-back-edges!
+                                                       u hu (aget s-bot pe) s-top
+                                                       lowpt edst eref side
+                                                       s-ll s-lh s-rl s-rh))]
+                                     (when (< (aget lowpt pe) hu)
+                                       (let [hl (aget s-lh s-top1)
+                                             hr (aget s-rh s-top1)]
+                                         (if (and (not= hl -1)
+                                                  (or (= hr -1)
+                                                      (> (aget lowpt hl) (aget lowpt hr))))
+                                           (aset eref pe hl)
+                                           (aset eref pe hr))))
+                                     (recur (dec sp) s-top1)))))))))]
+                  (if (= s-top' -2)
+                    false
+                    (recur (next roots) s-top'))))
+              true))
+      (assoc st
+             :o-head o-head
+             :o-next o-next
+             :eref   eref
+             :side   side))))
+
+;; =============================================================================
+;; Brandes Left-Right Planarity: Phase 3 (Signs & Combinatorial Embedding)
+;; =============================================================================
+
+(defn- resolve-signs!
+  "Resolves all relative `eref` chains into absolute `side` (+1 / -1) iteratively
+   with path compression in O(m) time."
+  [m
+   #?(:clj ^ints eref :cljs eref)
+   #?(:clj ^ints side :cljs side)]
+  (let [m (int m)
+        #?(:clj ^ints chain :cljs chain) (make-ints m)]
+    (loop [e (int 0)]
+      (when (< e m)
+        (when (not= (aget eref e) -1)
+          (let [cnt (loop [cur e
+                           k   (int 0)]
+                      (let [r (aget eref cur)]
+                        (if (= r -1)
+                          k
+                          (do
+                            (aset chain k cur)
+                            (recur r (inc k))))))]
+            (loop [i (dec cnt)]
+              (when (>= i 0)
+                (let [x (aget chain i)
+                      r (aget eref x)]
+                  (aset side x (int (* (aget side x) (aget side r))))
+                  (aset eref x (int -1)))
+                (recur (dec i))))))
+        (recur (inc e))))))
+
+(defn- emb-push-front!
+  [#?(:clj ^ints emb-head :cljs emb-head)
+   #?(:clj ^ints emb-prev :cljs emb-prev)
+   #?(:clj ^ints emb-next :cljs emb-next)
+   v he]
+  (let [v  (int v)
+        he (int he)
+        hd (aget emb-head v)]
+    (if (= hd -1)
+      (do
+        (aset emb-head v he)
+        (aset emb-prev he he)
+        (aset emb-next he he))
+      (let [tl (aget emb-prev hd)]
+        (aset emb-next tl he)
+        (aset emb-prev he tl)
+        (aset emb-next he hd)
+        (aset emb-prev hd he)
+        (aset emb-head v he)))))
+
+(defn- emb-push-back!
+  [#?(:clj ^ints emb-head :cljs emb-head)
+   #?(:clj ^ints emb-prev :cljs emb-prev)
+   #?(:clj ^ints emb-next :cljs emb-next)
+   v he]
+  (let [v  (int v)
+        he (int he)
+        hd (aget emb-head v)]
+    (if (= hd -1)
+      (do
+        (aset emb-head v he)
+        (aset emb-prev he he)
+        (aset emb-next he he))
+      (let [tl (aget emb-prev hd)]
+        (aset emb-next tl he)
+        (aset emb-prev he tl)
+        (aset emb-next he hd)
+        (aset emb-prev hd he)))))
+
+(defn- emb-insert-before!
+  [#?(:clj ^ints emb-head :cljs emb-head)
+   #?(:clj ^ints emb-prev :cljs emb-prev)
+   #?(:clj ^ints emb-next :cljs emb-next)
+   v ref-he he]
+  (let [v      (int v)
+        ref-he (int ref-he)
+        he     (int he)
+        prv    (aget emb-prev ref-he)]
+    (aset emb-next prv he)
+    (aset emb-prev he prv)
+    (aset emb-next he ref-he)
+    (aset emb-prev ref-he he)
+    (when (= ref-he (aget emb-head v))
+      (aset emb-head v he))))
+
+(defn- emb-insert-after!
+  [#?(:clj ^ints emb-prev :cljs emb-prev)
+   #?(:clj ^ints emb-next :cljs emb-next)
+   ref-he he]
+  (let [ref-he (int ref-he)
+        he     (int he)
+        nxt    (aget emb-next ref-he)]
+    (aset emb-next ref-he he)
+    (aset emb-prev he ref-he)
+    (aset emb-next he nxt)
+    (aset emb-prev nxt he)))
+
+(defn- lr-phase3
+  "Iterative DFS3: resolves signs, re-sorts outgoing edges by signed nesting
+   depth, and constructs the exact cyclic combinatorial embedding `{u [nbrs]}`."
+  [st]
+  (let [n     (int (:n st))
+        m     (int (:m st))
+        nodes (:nodes st)
+        #?(:clj ^ints etype :cljs etype)   (:etype st)
+        #?(:clj ^ints esrc :cljs esrc)     (:esrc st)
+        #?(:clj ^ints edst :cljs edst)     (:edst st)
+        #?(:clj ^ints ndepth :cljs ndepth) (:ndepth st)
+        #?(:clj ^ints o-head :cljs o-head) (:o-head st)
+        #?(:clj ^ints o-next :cljs o-next) (:o-next st)
+        #?(:clj ^ints eref :cljs eref)     (:eref st)
+        #?(:clj ^ints side :cljs side)     (:side st)]
+    (resolve-signs! m eref side)
+    (let [off      (inc (* 2 n))
+          nbuckets (+ (* 4 n) 3)
+          #?(:clj ^ints b-head :cljs b-head)       (make-ints nbuckets)
+          #?(:clj ^ints b-next :cljs b-next)       (make-ints m)
+          #?(:clj ^ints emb-head :cljs emb-head)   (make-ints-filled n -1)
+          #?(:clj ^ints emb-prev :cljs emb-prev)   (make-ints (* 2 m))
+          #?(:clj ^ints emb-next :cljs emb-next)   (make-ints (* 2 m))
+          #?(:clj ^ints left-ref :cljs left-ref)   (make-ints-filled n -1)
+          #?(:clj ^ints right-ref :cljs right-ref) (make-ints-filled n -1)
+          #?(:clj ^ints st-v :cljs st-v)           (make-ints n)
+          #?(:clj ^ints st-e :cljs st-e)           (make-ints n)]
+      ;; Sort outgoing oriented edges by signed nesting-depth = ndepth * side
+      (bucket-sort-oriented! n m esrc o-head o-next b-head b-next nbuckets
+                             #(+ off (* (aget ndepth (int %)) (aget side (int %)))))
+      ;; Iterative DFS3 to assemble circular half-edge embedding lists
+      (doseq [r (:roots st)]
+        (let [r (int r)]
+          (aset st-v 0 r)
+          (aset st-e 0 (aget o-head r))
+          (loop [sp (int 0)]
+            (when (>= sp 0)
+              (let [v   (aget st-v sp)
+                    e-i (aget st-e sp)]
+                (if (= e-i -1)
+                  (recur (dec sp))
+                  (let [w   (aget edst e-i)
+                        he0 (* 2 e-i)
+                        he1 (inc he0)]
+                    (aset st-e sp (aget o-next e-i))
+                    (emb-push-back! emb-head emb-prev emb-next v he0)
+                    (if (= (aget etype e-i) 1)
+                      ;; Tree edge v -> w
+                      (let [sp' (inc sp)]
+                        (aset left-ref v he0)
+                        (aset right-ref v he0)
+                        (emb-push-front! emb-head emb-prev emb-next w he1)
+                        (aset st-v sp' w)
+                        (aset st-e sp' (aget o-head w))
+                        (recur sp'))
+                      ;; Back edge v -> w
+                      (do
+                        (if (= (aget side e-i) 1)
+                          (emb-insert-after! emb-prev emb-next (aget right-ref w) he1)
+                          (do
+                            (emb-insert-before! emb-head emb-prev emb-next w (aget left-ref w) he1)
+                            (aset left-ref w he1)))
+                        (recur sp))))))))))
+      ;; Materialize combinatorial embedding map {node [nbr1 nbr2 ...]}
+      (loop [u   (int 0)
+             acc (transient {})]
+        (if (< u n)
+          (let [hd (aget emb-head u)
+                nbrs (if (= hd -1)
+                       []
+                       (loop [he  hd
+                              out (transient [])]
+                         (let [eid (unsigned-bit-shift-right he 1)
+                               nb  (if (zero? (bit-and he 1))
+                                     (aget edst eid)
+                                     (aget esrc eid))
+                               out' (conj! out (nth nodes nb))
+                               nxt  (aget emb-next he)]
+                           (if (= nxt hd)
+                             (persistent! out')
+                             (recur nxt out')))))]
+            (recur (inc u) (assoc! acc (nth nodes u) nbrs)))
+          (persistent! acc))))))
 
 ;; =============================================================================
 ;; Public API: planar?, planar-embedding, embedding-faces, kuratowski-witness
@@ -349,46 +753,35 @@
    Self-loops are ignored for planarity. Every connected non-trivial component
    of the returned embedding satisfies Euler's formula `V - E + F = 2`.
 
-   Time complexity: O(V^2). Space complexity: O(V + E)."
+   Time complexity: O(V). Space complexity: O(V)."
   [g]
   (when (model/undirected? g)
-    (let [adj    (simple-adj g)
-          n      (count adj)
-          e      (quot (reduce + 0 (map count (vals adj))) 2)]
-      (cond
-        (zero? n) {}
-        (and (>= n 3) (> e (- (* 3 n) 6))) nil
-        :else
-        (let [blocks (biconnected-blocks adj)
-              init   (zipmap (keys adj) (repeat []))]
-          (reduce (fn [emb blk]
-                    (if-let [blk-emb (dmp-embed-block blk)]
-                      ;; Glue block embedding into global embedding (concatenating at cut vertices)
-                      (reduce-kv (fn [acc u nbrs]
-                                   (update acc u into nbrs))
-                                 emb
-                                 blk-emb)
-                      (reduced nil)))
-                  init
-                  blocks))))))
+    (let [n (count (:nodes g))]
+      (if (zero? n)
+        {}
+        (when-let [packed (pack-undirected g)]
+          (if (zero? (int (:m packed)))
+            (zipmap (:nodes packed) (repeat []))
+            (when-let [st2 (lr-phase2! (lr-phase1! packed))]
+              (lr-phase3 st2))))))))
 
 (defn planar?
-  "Returns `true` if `g` is an undirected planar graph (exact test via
-   biconnected decomposition + DMP face-splitting). Returns `false` for directed
+  "Returns `true` if `g` is an undirected planar graph (exact test via Brandes'
+   linear-time Left-Right planarity algorithm). Returns `false` for directed
    graphs.
 
-   Time complexity: O(V^2). Space complexity: O(V + E)."
+   Time complexity: O(V). Space complexity: O(V)."
   [g]
   (if-not (model/undirected? g)
     false
-    (let [adj (simple-adj g)
-          n   (count adj)
-          e   (quot (reduce + 0 (map count (vals adj))) 2)]
-      (cond
-        (<= n 4) true
-        (or (> e (- (* 3 n) 6))
-            (and (bipartite/bipartite? g) (> e (- (* 2 n) 4)))) false
-        :else (some? (planar-embedding g))))))
+    (let [n (count (:nodes g))]
+      (if (<= n 4)
+        true
+        (if-let [packed (pack-undirected g)]
+          (if (zero? (int (:m packed)))
+            true
+            (some? (lr-phase2! (lr-phase1! packed))))
+          false)))))
 
 (defn embedding-faces
   "Traces all faces of a combinatorial planar embedding `{u [nbr1 nbr2 ...]}`
@@ -509,7 +902,7 @@
    Returns `nil` if `g` is planar or directed, otherwise:
    `{:type :k5|:k33, :nodes [...], :edges [[u v] ...], :subgraph <Graph>}`.
 
-   Time complexity: O(E * V^2)."
+   Time complexity: O(E * V)."
   [g]
   (when (and (model/undirected? g) (not (planar? g)))
     (let [minimal (reduce-to-minimal-nonplanar g)

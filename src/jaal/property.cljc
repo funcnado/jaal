@@ -216,11 +216,11 @@
 
 ;; Planarity
 (def ^{:arglists '([g])} planar?
-  "Returns `true` if `g` is an undirected planar graph (exact test via
-   biconnected decomposition + DMP face-splitting). Returns `false` for directed
+  "Returns `true` if `g` is an undirected planar graph (exact test via Brandes'
+   linear-time Left-Right planarity algorithm). Returns `false` for directed
    graphs.
 
-   Time complexity: O(V^2). Space complexity: O(V + E)."
+   Time complexity: O(V). Space complexity: O(V)."
   planarity/planar?)
 
 (def ^{:arglists '([g])} planar-embedding
@@ -231,7 +231,7 @@
    Self-loops are ignored for planarity. Every connected non-trivial component
    of the returned embedding satisfies Euler's formula `V - E + F = 2`.
 
-   Time complexity: O(V^2). Space complexity: O(V + E)."
+   Time complexity: O(V). Space complexity: O(V)."
   planarity/planar-embedding)
 
 (def ^{:arglists '([embedding])} embedding-faces
@@ -249,7 +249,7 @@
    Returns `nil` if `g` is planar or directed, otherwise:
    `{:type :k5|:k33, :nodes [...], :edges [[u v] ...], :subgraph <Graph>}`.
 
-   Time complexity: O(E * V^2)."
+   Time complexity: O(E * V)."
   planarity/kuratowski-witness)
 
 ;; Tree Decomposition & Treewidth
