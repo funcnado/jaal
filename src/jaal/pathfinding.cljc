@@ -89,6 +89,50 @@
   "Returns true if a negative-weight cycle is reachable from `from` in `g`."
   bf/negative-cycle?)
 
+;; Implicit weighted shortest paths (state-space search)
+(def ^{:arglists '([from successors-fn goal-pred] [from successors-fn goal-pred opts])} implicit-dijkstra
+  "Finds a shortest path in an implicit weighted graph using Dijkstra's algorithm.
+   `successors-fn` returns `[next-state weight]` pairs; `goal-pred` tests goal states.
+   `opts` supports `:zero`, `:add`, `:compare`, and `:key-fn`."
+  dijkstra/implicit-shortest-path)
+
+(def ^{:arglists '([from successors-fn goal-pred heuristic-fn] [from successors-fn goal-pred heuristic-fn opts])} implicit-a-star
+  "Finds a shortest path in an implicit weighted graph using A*.
+
+   - `from`: starting state
+   - `successors-fn`: `(fn [state])` returning a sequence of `[next-state weight]` pairs
+   - `goal-pred`: `(fn [state])` returning truthy on goal states
+   - `heuristic-fn`: `(fn [state])` estimating remaining cost to goal
+   - `opts` (optional map):
+       - `:zero`    — weight identity (default `0`)
+       - `:add`     — weight addition fn (default `+`)
+       - `:compare` — 3-way weight comparator (default `compare`)
+       - `:key-fn`  — state deduplication key fn (default `identity`)
+
+   Returns `{:nodes [from ... goal], :weight total-cost}`, or `nil` if unreachable."
+  a-star/implicit-shortest-path)
+
+(def ^{:arglists '([from successors-fn goal-pred] [from successors-fn goal-pred opts])} implicit-bellman-ford
+  "Finds a shortest path in an implicit weighted graph using Bellman-Ford,
+   supporting negative edge weights and negative-cycle detection.
+
+   - `from`: starting state
+   - `successors-fn`: `(fn [state])` returning a sequence of `[next-state weight]` pairs
+   - `goal-pred`: `(fn [state])` returning truthy for goal states
+   - `opts` (optional map):
+       - `:zero`           — weight identity (default `0`)
+       - `:add`            — weight addition fn (default `+`)
+       - `:compare`        — 3-way weight comparator (default `compare`)
+       - `:key-fn`         — state deduplication key fn (default `identity`)
+       - `:max-iterations` — upper bound on relaxation passes before declaring a
+                             negative cycle (default `1000`)
+
+   Relaxes until convergence so negative weights always yield the true optimal
+   goal path. Returns `{:nodes [from ... goal], :weight total}`, `nil` if no
+   goal is reachable, or `:negative-cycle` if distances keep decreasing past
+   `:max-iterations`."
+  bf/implicit-shortest-path)
+
 ;; All-pairs & matrices
 (def ^{:arglists '([g] [g opts])} floyd-warshall
   "Computes all-pairs shortest path distances using Floyd-Warshall, supporting
