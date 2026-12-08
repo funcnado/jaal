@@ -1,4 +1,4 @@
-(ns jaal.community.louvain
+(ns ^:no-doc jaal.community.impl.louvain
   "Louvain hierarchical modularity-optimization community detection algorithm
    (Blondel et al. 2008).
 

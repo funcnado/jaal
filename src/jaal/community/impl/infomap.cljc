@@ -1,4 +1,4 @@
-(ns jaal.community.infomap
+(ns ^:no-doc jaal.community.impl.infomap
   "Infomap information-theoretic community detection optimizing the two-level
    Map Equation L(M) over PageRank random-walk flow (Rosvall & Bergstrom 2008)."
   (:require [clojure.math :as math]

@@ -1,11 +1,11 @@
-(ns jaal.pathfinding.dijkstra
+(ns ^:no-doc jaal.pathfinding.impl.dijkstra
   "Dijkstra's single-source shortest path and widest (maximum bottleneck) path
    algorithms for graphs with non-negative edge weights.
 
    Time complexity: O((V + E) log V). Space complexity: O(V)."
   (:require [jaal.internal.pairing-heap :as pq]
             [jaal.model :as model]
-            [jaal.pathfinding.a-star :as a-star]
+            [jaal.pathfinding.impl.a-star :as a-star]
             [jaal.pathfinding.path :as path]))
 
 (defn shortest-path

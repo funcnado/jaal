@@ -1,4 +1,4 @@
-(ns jaal.community.label-propagation
+(ns ^:no-doc jaal.community.impl.label-propagation
   "Asynchronous Label Propagation Algorithm (LPA) for fast near-linear
    community detection (Raghavan, Albert & Kumara 2007)."
   (:require [jaal.community.metrics :as metrics]

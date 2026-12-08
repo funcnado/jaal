@@ -1,4 +1,4 @@
-(ns jaal.pathfinding.chinese-postman
+(ns ^:no-doc jaal.pathfinding.impl.chinese-postman
   "Chinese Postman Problem (Route Inspection Problem) for undirected graphs.
 
    Finds the shortest closed walk traversing every edge of an undirected graph
@@ -7,7 +7,7 @@
    Time complexity: O(k * (E + V log V) + k^2 * 2^k) where k is the number of
    odd-degree vertices."
   (:require [jaal.model :as model]
-            [jaal.pathfinding.dijkstra :as dijkstra]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
             [jaal.pathfinding.path :as path]
             [jaal.traversal :as traversal]))
 

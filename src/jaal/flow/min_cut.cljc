@@ -5,7 +5,7 @@
    - `karger-stein`: Randomized global min-cut on undirected graphs (O(V^2 log^3 V))
    - `gomory-hu-tree` & `min-cut-query`: All-pairs min-cuts via Gusfield's algorithm"
   (:require [clojure.math :as math]
-            [jaal.flow.max-flow :as max-flow]
+            [jaal.flow.impl.max-flow :as max-flow]
             [jaal.internal.pairing-heap :as pq]
             [jaal.internal.rng :as rng]
             [jaal.model :as model]
@@ -23,7 +23,7 @@
 
 (defn s-t-min-cut
   "Computes the minimum s-t cut separating `source` from `sink` in `g`.
-   Accepts the same `opts` as `jaal.flow.max-flow/max-flow`.
+   Accepts the same `opts` as `jaal.flow.impl.max-flow/max-flow`.
    Returns `{:cut-value val, :source-side #{...}, :sink-side #{...}}`."
   ([g source sink]
    (s-t-min-cut g source sink {}))

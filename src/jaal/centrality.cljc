@@ -10,7 +10,7 @@
   (:require [clojure.math :as math]
             [jaal.model :as model]
             [jaal.pathfinding.brandes :as brandes]
-            [jaal.pathfinding.dijkstra :as dijkstra]))
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]))
 
 ;; =============================================================================
 ;; Degree Centrality

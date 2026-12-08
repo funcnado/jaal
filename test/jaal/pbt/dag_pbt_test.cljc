@@ -10,7 +10,7 @@
                :cljs [clojure.test.check.properties :as prop :include-macros true])
             [jaal.core :as jaal]
             [jaal.dag :as dag]
-            [jaal.pathfinding.bellman-ford :as bf]
+            [jaal.pathfinding.impl.bellman-ford :as bf]
             [jaal.pbt.generators :as g]
             [jaal.property.cyclicity :as cyc]
             [jaal.transform :as tx]))

@@ -1,4 +1,4 @@
-(ns jaal.property.tree-decomposition
+(ns ^:no-doc jaal.property.impl.tree-decomposition
   "Tree decomposition construction and validation, plus treewidth upper bounds.
 
    A tree decomposition is represented as a plain map:

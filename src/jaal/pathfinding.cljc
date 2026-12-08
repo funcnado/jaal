@@ -1,15 +1,15 @@
 (ns jaal.pathfinding
   "Unified entry point for shortest-path, all-pairs, k-shortest, disjoint-path,
    LCA, Brandes, and Chinese Postman algorithms."
-  (:require [jaal.pathfinding.a-star :as a-star]
+  (:require [jaal.pathfinding.impl.a-star :as a-star]
             [jaal.pathfinding.all-pairs :as all-pairs]
-            [jaal.pathfinding.bellman-ford :as bf]
+            [jaal.pathfinding.impl.bellman-ford :as bf]
             [jaal.pathfinding.bidirectional :as bidir]
             [jaal.pathfinding.brandes :as brandes]
-            [jaal.pathfinding.chinese-postman :as cpp]
-            [jaal.pathfinding.dijkstra :as dijkstra]
+            [jaal.pathfinding.impl.chinese-postman :as cpp]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
             [jaal.pathfinding.disjoint :as disjoint]
-            [jaal.pathfinding.lca :as lca-ns]
+            [jaal.pathfinding.impl.lca :as lca-ns]
             [jaal.pathfinding.path :as path]
             [jaal.pathfinding.yen :as yen]
             [jaal.traversal :as traversal]))

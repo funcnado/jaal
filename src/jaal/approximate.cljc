@@ -14,8 +14,8 @@
             [jaal.internal.rng :as rng]
             [jaal.model :as model]
             [jaal.pathfinding.brandes :as brandes]
-            [jaal.pathfinding.dijkstra :as dijkstra]
-            [jaal.property.tree-decomposition :as td]))
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
+            [jaal.property.impl.tree-decomposition :as td]))
 
 (defn- init-rng
   [opts]
@@ -335,9 +335,9 @@
 ;; =============================================================================
 
 (def ^{:arglists '([g] [g opts])} tree-decomposition
-  "Constructs a heuristic tree decomposition (delegates to `jaal.property.tree-decomposition`)."
+  "Constructs a heuristic tree decomposition (delegates to `jaal.property.impl.tree-decomposition`)."
   td/tree-decomposition)
 
 (def ^{:arglists '([g] [g opts])} treewidth-upper-bound
-  "Returns a heuristic treewidth upper bound (delegates to `jaal.property.tree-decomposition`)."
+  "Returns a heuristic treewidth upper bound (delegates to `jaal.property.impl.tree-decomposition`)."
   td/treewidth-upper-bound)

@@ -2,10 +2,10 @@
   (:require [clojure.test :refer [deftest is testing]]
             [jaal.core :as jaal]
             [jaal.pathfinding :as pf]
-            [jaal.pathfinding.a-star :as a-star]
-            [jaal.pathfinding.bellman-ford :as bf]
+            [jaal.pathfinding.impl.a-star :as a-star]
+            [jaal.pathfinding.impl.bellman-ford :as bf]
             [jaal.pathfinding.brandes :as brandes]
-            [jaal.pathfinding.dijkstra :as dijkstra]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
             [jaal.pathfinding.path :as path]))
 
 ;; =============================================================================

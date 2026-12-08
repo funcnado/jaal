@@ -1,4 +1,4 @@
-(ns jaal.pathfinding.lca
+(ns ^:no-doc jaal.pathfinding.impl.lca
   "Lowest Common Ancestor (LCA) and tree distance queries via binary lifting.
 
    Preprocessing: O(V log V) time & space.

@@ -1,4 +1,4 @@
-(ns jaal.pathfinding.a-star
+(ns ^:no-doc jaal.pathfinding.impl.a-star
   "A* heuristic-guided shortest path algorithm for materialized and implicit
    graphs with non-negative edge weights.
 

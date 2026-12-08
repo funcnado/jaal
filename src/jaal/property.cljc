@@ -10,7 +10,7 @@
             [jaal.property.eulerian :as eulerian]
             [jaal.property.planarity :as planarity]
             [jaal.property.structure :as structure]
-            [jaal.property.tree-decomposition :as td]
+            [jaal.property.impl.tree-decomposition :as td]
             [jaal.property.wl :as wl]))
 
 ;; Structure & Connectivity

@@ -1,4 +1,4 @@
-(ns jaal.community.walktrap
+(ns ^:no-doc jaal.community.impl.walktrap
   "Walktrap hierarchical community detection using short random-walk transition
    probabilities and Ward agglomerative merging (Pons & Latapy 2006)."
   (:require [jaal.community.metrics :as metrics]

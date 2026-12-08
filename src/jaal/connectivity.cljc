@@ -6,7 +6,7 @@
    - `k-core`, `core-numbers`, `degeneracy`, `shell-decomposition`
    - `reachability-counts` & `reachability-counts-estimate`"
   (:require [jaal.connectivity.analysis :as analysis]
-            [jaal.connectivity.k-core :as k-core-ns]
+            [jaal.connectivity.impl.k-core :as k-core-ns]
             [jaal.connectivity.reachability :as reachability]
             [jaal.connectivity.scc :as scc]
             [jaal.internal.queue :as q]

@@ -5,7 +5,7 @@
    Time complexity: O(k * V * (E + V log V)). Space complexity: O(k * V)."
   (:require [jaal.internal.pairing-heap :as pq]
             [jaal.model :as model]
-            [jaal.pathfinding.dijkstra :as dijkstra]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
             [jaal.pathfinding.path :as path]))
 
 (defn- remove-nodes-and-edges

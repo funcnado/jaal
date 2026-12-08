@@ -4,7 +4,7 @@
    `average-path-length`, `efficiency`, `global-efficiency`,
    `local-efficiency`, and `average-local-efficiency`."
   (:require [jaal.model :as model]
-            [jaal.pathfinding.dijkstra :as dijkstra]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
             [jaal.transform :as tx]))
 
 (defn- safe-inv

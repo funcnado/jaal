@@ -1,4 +1,4 @@
-(ns jaal.connectivity.k-core
+(ns ^:no-doc jaal.connectivity.impl.k-core
   "K-Core decomposition (Batagelj-Zaveršnik algorithm) for undirected graphs.
 
    Time complexity: O(V + E). Space complexity: O(V)."

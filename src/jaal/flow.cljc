@@ -1,7 +1,7 @@
 (ns jaal.flow
   "Unified entry point for Maximum Flow, Minimum Cut, and Minimum-Cost Flow
    algorithms."
-  (:require [jaal.flow.max-flow :as max-flow-ns]
+  (:require [jaal.flow.impl.max-flow :as max-flow-ns]
             [jaal.flow.min-cost :as min-cost]
             [jaal.flow.min-cut :as min-cut]))
 
@@ -50,7 +50,7 @@
 ;; Minimum Cut
 (def ^{:arglists '([g source sink] [g source sink opts])} s-t-min-cut
   "Computes the minimum s-t cut separating `source` from `sink` in `g`.
-   Accepts the same `opts` as `jaal.flow.max-flow/max-flow`.
+   Accepts the same `opts` as `jaal.flow.impl.max-flow/max-flow`.
    Returns `{:cut-value val, :source-side #{...}, :sink-side #{...}}`."
   min-cut/s-t-min-cut)
 

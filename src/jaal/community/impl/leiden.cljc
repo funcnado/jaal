@@ -1,4 +1,4 @@
-(ns jaal.community.leiden
+(ns ^:no-doc jaal.community.impl.leiden
   "Leiden community detection algorithm (Traag, Waltman & van Eck 2019).
 
    Improves on Louvain with a refinement phase between local moving and graph

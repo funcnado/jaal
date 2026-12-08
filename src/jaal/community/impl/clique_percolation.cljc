@@ -1,4 +1,4 @@
-(ns jaal.community.clique-percolation
+(ns ^:no-doc jaal.community.impl.clique-percolation
   "Clique Percolation Method (CPM) for overlapping community detection
    (Palla et al. 2005).
 

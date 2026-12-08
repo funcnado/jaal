@@ -6,8 +6,8 @@
    - `distance-matrix` (subset of POIs via repeated Dijkstra/FW)"
   (:require [jaal.internal.queue :as q]
             [jaal.model :as model]
-            [jaal.pathfinding.bellman-ford :as bf]
-            [jaal.pathfinding.dijkstra :as dijkstra]))
+            [jaal.pathfinding.impl.bellman-ford :as bf]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]))
 
 ;; =============================================================================
 ;; All-Pairs Unweighted (Multi-Source BFS)

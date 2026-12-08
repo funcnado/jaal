@@ -1,4 +1,4 @@
-(ns jaal.pathfinding.bellman-ford
+(ns ^:no-doc jaal.pathfinding.impl.bellman-ford
   "Bellman-Ford single-source shortest path algorithm supporting negative edge
    weights and reachable negative-cycle detection.
 

@@ -4,7 +4,7 @@
 
    Time complexity: O((V + E) log V). Space complexity: O(V)."
   (:require [jaal.model :as model]
-            [jaal.pathfinding.dijkstra :as dijkstra]
+            [jaal.pathfinding.impl.dijkstra :as dijkstra]
             [jaal.pathfinding.path :as path]))
 
 (defn- to-directed-weighted

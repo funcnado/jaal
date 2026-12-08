@@ -1,4 +1,4 @@
-(ns jaal.community.girvan-newman
+(ns ^:no-doc jaal.community.impl.girvan-newman
   "Girvan-Newman divisive hierarchical community detection via iterative
    highest edge-betweenness removal (Girvan & Newman 2002)."
   (:require [jaal.centrality :as centrality]

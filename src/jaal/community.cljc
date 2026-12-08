@@ -1,16 +1,16 @@
 (ns jaal.community
   "Unified entry point for Community Detection algorithms, quality metrics,
    and partition utilities."
-  (:require [jaal.community.clique-percolation :as cpm]
+  (:require [jaal.community.impl.clique-percolation :as cpm]
             [jaal.community.fluid :as fluid]
-            [jaal.community.girvan-newman :as gn]
-            [jaal.community.infomap :as infomap]
-            [jaal.community.label-propagation :as lpa]
-            [jaal.community.leiden :as leiden]
+            [jaal.community.impl.girvan-newman :as gn]
+            [jaal.community.impl.infomap :as infomap]
+            [jaal.community.impl.label-propagation :as lpa]
+            [jaal.community.impl.leiden :as leiden]
             [jaal.community.local :as local]
-            [jaal.community.louvain :as louvain]
+            [jaal.community.impl.louvain :as louvain]
             [jaal.community.metrics :as metrics]
-            [jaal.community.walktrap :as walktrap]))
+            [jaal.community.impl.walktrap :as walktrap]))
 
 ;; =============================================================================
 ;; Partition Inspection & Manipulation Helpers

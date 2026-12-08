@@ -10,7 +10,7 @@
             [jaal.core :as jaal]
             [jaal.pbt.generators :as g]
             [jaal.pathfinding :as pf]
-            [jaal.pathfinding.bellman-ford :as bf]
+            [jaal.pathfinding.impl.bellman-ford :as bf]
             [jaal.pathfinding.path :as path]
             [jaal.transform :as tx]))
 

@@ -1,4 +1,4 @@
-(ns jaal.flow.max-flow
+(ns ^:no-doc jaal.flow.impl.max-flow
   "Maximum Flow algorithms (Edmonds-Karp, Dinic's, and Push-Relabel) plus
    s-t minimum cut extraction.
 
