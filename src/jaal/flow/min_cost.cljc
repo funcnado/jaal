@@ -231,7 +231,7 @@
    (ensure-directed! g "network-simplex")
    (let [{:keys [demands balance supply arcs]} (extract-problem g demand-fn capacity-fn cost-fn)]
      (when (zero? balance)
-       (if (zero? supply)
+       (if (and (zero? supply) (not-any? #(neg? (:cost %)) arcs))
          {:cost 0 :flows {}}
          (let [nodes      (vec (keys demands))
                n          (count nodes)

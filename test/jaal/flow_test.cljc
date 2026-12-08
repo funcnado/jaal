@@ -231,13 +231,21 @@
       (is (nil? (flow/successive-shortest-path infeas)))
       (is (nil? (flow/network-simplex infeas)))))
 
-  (testing "negative-cost cycle detected by successive-shortest-path"
-    (let [g (-> (jaal/directed)
-                (jaal/add-node :a -1)
-                (jaal/add-node :b 1)
-                (jaal/add-edge :a :b {:capacity 2 :cost -2})
-                (jaal/add-edge :b :a {:capacity 2 :cost -2}))]
-      (is (= :negative-cycle (flow/successive-shortest-path g)))))
+  (testing "negative-cost cycle detected by successive-shortest-path and solved by network-simplex"
+    (let [g    (-> (jaal/directed)
+                   (jaal/add-node :a -1)
+                   (jaal/add-node :b 1)
+                   (jaal/add-edge :a :b {:capacity 2 :cost -2})
+                   (jaal/add-edge :b :a {:capacity 2 :cost -2}))
+          circ (-> (jaal/directed)
+                   (jaal/add-node :a 0)
+                   (jaal/add-node :b 0)
+                   (jaal/add-edge :a :b {:capacity 3 :cost -2})
+                   (jaal/add-edge :b :a {:capacity 2 :cost 1}))]
+      (is (= :negative-cycle (flow/successive-shortest-path g)))
+      ;; Zero-demand negative-cost circulation: send 2 around a->b->a for total cost -2
+      (is (= {:cost -2 :flows {[:a :b] 2 [:b :a] 2}}
+             (flow/network-simplex circ)))))
 
   (testing "undirected graph throws"
     (doseq [f [flow/successive-shortest-path flow/network-simplex]]

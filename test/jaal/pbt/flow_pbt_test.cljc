@@ -52,7 +52,7 @@
             e    (gen/choose 0 22)
             gr   (g/gen-graph-custom kind n e (gen/choose 1 15))
             s    (gen/choose 0 (dec n))
-            t    (gen/such-that #(not= % s) (gen/choose 0 (dec n)))]
+            t    (gen/elements (remove #{s} (range n)))]
     [gr s t]))
 
 (def ^:private gen-small-undirected
