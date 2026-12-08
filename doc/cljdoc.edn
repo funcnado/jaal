@@ -1,4 +1,8 @@
 {:cljdoc.doc/tree
  [["Overview" {:file "README.md"}]
+  ["Guides"
+   [["Graph Basics, Models & Transforms" {:file "doc/getting-started.md"}]
+    ["Pathfinding, Custom Weights, Flow & Matching" {:file "doc/pathfinding-and-flow.md"}]
+    ["Properties, Analysis, Communities & Pure I/O" {:file "doc/analysis-and-io.md"}]]]
   ["Changelog" {:file "CHANGELOG.md"}]
   ["Roadmap" {:file "ROADMAP.md"}]]}
