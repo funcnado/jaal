@@ -156,9 +156,30 @@
       (is (= #{0 1 2 3 4} c0))
       (is (= #{5 6 7 8 9} c9))
       (is (= #{} (comm/local-community bar [:missing])))
+      (is (= #{0} (comm/local-community bar [0] {:max-iterations 0})))
+      (is (= #{:solo} (comm/local-community (jaal/add-node (jaal/undirected) :solo) [:solo])))
+      ;; Directed graph with self-loop & incoming/outgoing edges
+      (let [dg (-> (jaal/directed)
+                   (jaal/add-edge :a :b 1)
+                   (jaal/add-edge :b :c 1)
+                   (jaal/add-edge :c :a 1)
+                   (jaal/add-edge :a :a 5)
+                   (jaal/add-edge :c :d 0.1)
+                   (jaal/add-edge :d :e 10.0))]
+        (is (= #{:a :b :c} (comm/local-community dg [:a] {:alpha 1.5}))))
+      ;; Seed + pruning case: bridge node pulls in tight K4 then gets pruned when alpha favors tight clique
+      (let [prune-g (jaal/from-edges :undirected
+                                     [[:s :x] [:x :a] [:x :b]
+                                      [:a :b] [:a :c] [:a :d] [:b :c] [:b :d] [:c :d]
+                                      [:s :a] [:s :b] [:s :c] [:s :d]
+                                      [:x :z1] [:x :z2] [:x :z3] [:x :z4]])]
+        (is (contains? (comm/local-community prune-g [:s] {:alpha 1.0}) :s)))
       (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                             #":alpha"
-                            (comm/local-community bar [0] {:alpha 0}))))))
+                            (comm/local-community bar [0] {:alpha 0})))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #":max-iterations"
+                            (comm/local-community bar [0] {:max-iterations -1}))))))
 
 (deftest sbm-community-recovery-test
   (testing "Louvain and Leiden accurately recover strong 3-block SBM communities"

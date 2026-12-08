@@ -165,3 +165,85 @@
       ;; Undirected GraphML roundtrip
       (let [ug (jaal/from-edges :undirected [[1 2 4] [2 3 5]])]
         (is (= ug (graphml/parse (graphml/serialize ug))))))))
+
+(deftest io-real-world-and-malformed-fixtures-test
+  (testing "adjacency matrix: floats, non-numeric tokens, custom string delimiter, blank lines, custom absent"
+    (let [csv  "\n  0;1.5;-2.25\n  0;0;tag\n  0;0;0\n\n"
+          g    (io-matrix/parse :directed csv {:delimiter ";" :nodes [:a :b :c]})
+          mat  (io-matrix/to-matrix g {:nodes [:a :b :c] :absent :none})
+          g2   (io-matrix/from-matrix :directed (:matrix mat)
+                                      {:nodes [:a :b :c] :absent? #(= :none %)})]
+      (is (= 1.5 (jaal/edge-data g :a :b)))
+      (is (= -2.25 (jaal/edge-data g :a :c)))
+      (is (= "tag" (jaal/edge-data g :b :c)))
+      (is (= g g2))
+      (is (= [[0 1.5 -2.25] [0 0 "tag"] [0 0 0]]
+             (:matrix (io-matrix/to-matrix g {:nodes [:a :b :c]}))))))
+
+  (testing "GraphML: multi-attribute nodes/edges, self-closing tags, malformed/missing attrs, empty input"
+    (let [xml (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                   "<graphml xmlns=\"http://graphml.graphdrawing.org/xmlns\">\n"
+                   "  <graph id=\"real\" edgedefault=\"directed\">\n"
+                   "    <node id=\"n1\">\n"
+                   "      <data key=\"label\">Start &apos;A&apos;</data>\n"
+                   "      <data key=\"color\">blue</data>\n"
+                   "    </node>\n"
+                   "    <node id=\"n2\"/>\n"
+                   "    <node broken=\"no-id\"/>\n"
+                   "    <edge source=\"n1\" target=\"n2\">\n"
+                   "      <data key=\"kind\">road</data>\n"
+                   "    </edge>\n"
+                   "    <edge source=\"n2\" target=\"n1\"/>\n"
+                   "    <edge source=\"n1\"/>\n"
+                   "  </graph>\n"
+                   "</graphml>")
+          g   (graphml/parse xml)]
+      (is (jaal/directed? g))
+      (is (= 2 (jaal/order g)))
+      (is (= {"label" "Start 'A'" "color" "blue"} (jaal/node-data g "n1")))
+      (is (nil? (jaal/node-data g "n2")))
+      (is (= {"kind" "road"} (jaal/edge-data g "n1" "n2")))
+      (is (= 1 (jaal/edge-data g "n2" "n1")))
+      (is (= 0 (jaal/order (graphml/parse ""))))))
+
+  (testing "TGF: comments/blank lines, multi-word labels, missing #, malformed edge rows, floats"
+    (let [raw "\n  1 First Node\n  2 Second Node\n  3\n#\n  1 2 3.5\n  2 3\n  malformed_single_token\n"
+          g   (tgf/parse :directed raw)
+          nodes-only (tgf/parse :undirected "a Label A\nb Label B\n")]
+      (is (= 3 (jaal/order g)))
+      (is (= "First Node" (jaal/node-data g 1)))
+      (is (nil? (jaal/node-data g 3)))
+      (is (= 3.5 (jaal/edge-data g 1 2)))
+      (is (= 1 (jaal/edge-data g 2 3)))
+      (is (= 2 (jaal/order nodes-only)))
+      (is (= 0 (jaal/edge-count nodes-only)))))
+
+  (testing "edge-list & adjacency-list: comments, blank lines, malformed lines, CSV delimiter, floats"
+    (let [el-str "# comment\n\na,b,2.5\nb,c\nsingle_token_ignored\n"
+          g-el   (io-list/parse-edge-list :directed el-str {:delimiter ","})
+          al-str "# adj comment\n1 2,1.5 3\n4\n"
+          g-al   (io-list/parse-adjacency-list :directed al-str)]
+      (is (= 2.5 (jaal/edge-data g-el "a" "b")))
+      (is (= 1 (jaal/edge-data g-el "b" "c")))
+      (is (= 2 (jaal/edge-count g-el)))
+      (is (= 1.5 (jaal/edge-data g-al 1 2)))
+      (is (= 1 (jaal/edge-data g-al 1 3)))
+      (is (jaal/has-node? g-al 4))
+      (is (= "a,b\nb,c" (io-list/serialize-edge-list g-el {:delimiter "," :weighted? false})))))
+
+  (testing "JSON adapters: map payloads, default arities, flat Cytoscape, weight fallback, undirected NX"
+    (let [g-map (-> (jaal/undirected)
+                    (jaal/add-node :a {:role :hub :score 9})
+                    (jaal/add-node :b {:role :leaf})
+                    (jaal/add-edge :a :b 4))
+          d3-w  {:nodes [{:id :a :role :hub} {:id :b}] :links [{:source :a :target :b :weight 7}]}
+          cy-f  {:nodes [{:data {:id :a}}] :edges [{:data {:source :a :target :a}}]}
+          vis-w {:nodes [{:id :a :label "A"} {:id :b :label "B"}]
+                 :edges [{:from :a :to :b :weight 6}]}]
+      (is (= g-map (io-json/from-d3 (io-json/to-d3 g-map))))
+      (is (= g-map (io-json/from-cytoscape (io-json/to-cytoscape g-map))))
+      (is (= g-map (io-json/from-networkx (io-json/to-networkx g-map))))
+      (is (= 7 (jaal/edge-data (io-json/from-d3 d3-w) :a :b)))
+      (is (= 1 (jaal/edge-data (io-json/from-cytoscape cy-f) :a :a)))
+      (is (= 6 (jaal/edge-data (io-json/from-vis vis-w) :a :b)))
+      (is (= "A" (jaal/node-data (io-json/from-vis vis-w) :a))))))

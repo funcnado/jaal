@@ -251,3 +251,57 @@
       (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                             #"selection"
                             (maze/growing-tree 3 3 {:selection :bogus}))))))
+
+(deftest random-generator-boundary-and-error-cases-test
+  (testing "empty, degenerate, directed, and error cases across random generators"
+    ;; Erdos-Renyi
+    (is (= 0 (jaal/order (random/erdos-renyi-gnp 0 0.5))))
+    (is (= 0 (jaal/order (random/erdos-renyi-gnm 0 5))))
+    (is (jaal/directed? (random/erdos-renyi-gnp 4 0.5 {:kind :directed :seed 1})))
+    (is (= 4 (jaal/edge-count (random/erdos-renyi-gnm 4 4 {:kind :directed :seed 1}))))
+    ;; Barabasi-Albert boundary cases: m <= 0 and m >= n (undirected & directed)
+    (is (= 0 (jaal/edge-count (random/barabasi-albert 5 0))))
+    (is (= 6 (jaal/edge-count (random/barabasi-albert 4 5 {:seed 1}))))
+    (is (= 12 (jaal/edge-count (random/barabasi-albert 4 5 {:kind :directed :seed 1}))))
+    ;; Watts-Strogatz & Random Tree boundary cases
+    (is (= 0 (jaal/order (random/watts-strogatz 0 2 0.1))))
+    (is (= 0 (jaal/order (random/random-tree 0))))
+    (is (= 1 (jaal/order (random/random-tree 1))))
+    (is (= 1 (jaal/edge-count (random/random-tree 2))))
+    ;; Random Regular impossible & trivial cases
+    (is (nil? (random/random-regular 5 3)))
+    (is (nil? (random/random-regular 4 4)))
+    (is (nil? (random/random-regular -1 2)))
+    (is (= 0 (jaal/edge-count (random/random-regular 5 0))))
+    (is (= 0 (jaal/order (random/random-regular 0 0))))
+    (is (nil? (random/random-regular 6 3 {:max-attempts 0 :seed 1})))
+    ;; Configuration Model & Maslov-Sneppen Randomization
+    (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                          #"even"
+                          (random/configuration-model [1 2 2])))
+    (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                          #"undirected"
+                          (random/randomize-degree-sequence (jaal/directed))))
+    (let [tiny (jaal/from-edges :undirected [[0 1]])]
+      (is (= tiny (random/randomize-degree-sequence tiny))))
+    ;; Power-law, Geometric, Waxman
+    (is (= 1 (jaal/order (random/power-law-graph 1))))
+    (is (= 8 (jaal/order (random/power-law-graph 8))))
+    (is (= 0 (jaal/order (random/geometric-nd 0 0.5 3))))
+    (is (= 5 (jaal/order (random/geometric-nd 5 0.8 3 {:seed 1}))))
+    (is (= 0 (jaal/order (random/waxman 0))))
+    ;; SBM / DCSBM / HSBM edge & directed cases
+    (is (= 0 (jaal/order (random/sbm 0 2 0.5 0.1))))
+    (is (= 0 (jaal/order (:graph (random/dcsbm 0 2 0.5 0.1)))))
+    (is (= 0 (jaal/order (:graph (random/hsbm 0 2 [0.8 0.1])))))
+    (is (jaal/directed? (:graph (random/sbm-with-labels 6 2 0.8 0.1 {:kind :directed :seed 2}))))
+    (is (jaal/directed? (:graph (random/dcsbm 6 2 0.8 0.1 {:kind :directed :theta [1 2 1 2 1 2] :seed 2}))))
+    (is (jaal/directed? (:graph (random/hsbm 8 2 [0.9 0.3 0.05] {:kind :directed :seed 2}))))
+    ;; Kronecker & R-MAT
+    (is (= 1 (jaal/order (random/kronecker 0))))
+    (is (= 0 (jaal/order (random/kronecker -1))))
+    (is (= 4 (jaal/order (random/kronecker 2))))
+    (is (jaal/directed? (random/kronecker-general 2 [[0.9 0.5] [0.5 0.1]] {:kind :directed :seed 3})))
+    (is (= 1 (jaal/order (random/rmat 0 10))))
+    (is (= 0 (jaal/order (random/rmat -1 10))))
+    (is (jaal/undirected? (random/rmat 3 15 {:kind :undirected :seed 3})))))

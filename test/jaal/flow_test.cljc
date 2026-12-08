@@ -252,3 +252,45 @@
       (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                             #"directed"
                             (f (jaal/undirected)))))))
+
+(deftest max-flow-edge-and-generic-algebra-test
+  (testing "Dinic generic algebraic fallback (custom ops & JVM rationals) matches Edmonds-Karp and Push-Relabel"
+    (let [g    (-> (jaal/directed)
+                   (jaal/add-edge :s :a 10.0)
+                   (jaal/add-edge :s :b 5.0)
+                   (jaal/add-edge :a :b 4.0)
+                   (jaal/add-edge :a :t 6.0)
+                   (jaal/add-edge :b :t 9.0)
+                   (jaal/add-edge :a :a 99.0)
+                   (jaal/add-edge :b :a 0.0))
+          opts {:zero     0.0
+                :add      (fn [a b] (+ a b))
+                :subtract (fn [a b] (- a b))
+                :compare  (fn [a b] (compare a b))}
+          r-di (flow/dinic g :s :t opts)
+          r-ek (flow/edmonds-karp g :s :t opts)
+          r-pr (flow/push-relabel g :s :t opts)]
+      (is (== 15.0 (:max-flow r-di) (:max-flow r-ek) (:max-flow r-pr)))
+      (is (= 15.0 (:cut-value (flow/extract-min-cut r-di)))))
+    #?(:clj
+       (let [g-rat (-> (jaal/directed)
+                       (jaal/add-edge :s :a 1/2)
+                       (jaal/add-edge :a :t 1/3)
+                       (jaal/add-edge :s :t 1/4))]
+         (is (= 7/12 (:max-flow (flow/dinic g-rat :s :t))))
+         (is (= 7/12 (:max-flow (flow/edmonds-karp g-rat :s :t))))
+         (is (= 7/12 (:max-flow (flow/push-relabel g-rat :s :t)))))))
+
+  (testing "max-flow dispatch, degenerate source/sink, and error handling"
+    (let [g (-> (jaal/directed)
+                (jaal/add-edge :s :t 7))]
+      (doseq [algo [:dinic :edmonds-karp :push-relabel]]
+        (is (= 7 (:max-flow (flow/max-flow g :s :t {:algorithm algo}))))
+        (is (= 0 (:max-flow (flow/max-flow g :s :s {:algorithm algo}))))
+        (is (= 0 (:max-flow (flow/max-flow g :missing :t {:algorithm algo}))))
+        (is (= 0 (:max-flow (flow/max-flow g :s :missing {:algorithm algo})))))
+      (is (= {:cut-value 0 :source-side #{} :sink-side #{:s :t}}
+             (flow/extract-min-cut (flow/dinic g :missing :t))))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"Unknown max-flow algorithm"
+                            (flow/max-flow g :s :t {:algorithm :bogus}))))))
