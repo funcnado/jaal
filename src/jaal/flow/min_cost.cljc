@@ -3,8 +3,8 @@
    supplies/demands (`demand < 0` = supply, `demand > 0` = demand):
    - `successive-shortest-path`: Johnson potentials + Dijkstra augmenting paths
    - `network-simplex`: Primal Spanning-Tree Network Simplex"
-  (:require [jaal.internal.pairing-heap :as pq]
-            [jaal.internal.queue :as q]
+  (:require [clojure.math :as math]
+            [jaal.internal.pairing-heap :as pq]
             [jaal.model :as model]))
 
 ;; =============================================================================
@@ -198,103 +198,24 @@
                        (recur arcs' pi' (+ pushed bn))))))))))))))
 
 ;; =============================================================================
-;; Primal Network Simplex
+;; Primal Network Simplex (Block-Search Pricing + Incremental Tree Updates)
 ;; =============================================================================
 
-(defn- compute-tree-info
-  "BFS from `::root` over spanning-tree arcs, computing node potentials `pi`,
-   `depth`, `parent-node`, and `parent-arc` (with direction flag `:up-forward?`
-   meaning the tree arc goes from parent -> child)."
-  [arcs tree-arc-idxs]
-  (let [t-adj (reduce (fn [m idx]
-                        (let [{:keys [from to]} (nth arcs idx)]
-                          (-> m
-                              (update from (fnil conj []) [to idx true])
-                              (update to (fnil conj []) [from idx false]))))
-                      {}
-                      tree-arc-idxs)]
-    (loop [frontier (q/enqueue q/empty-queue ::root)
-           pi       {::root 0}
-           depth    {::root 0}
-           parent   {}
-           visited  #{::root}]
-      (if-let [[u rest-q] (q/dequeue frontier)]
-        (let [pu (get pi u)
-              du (get depth u)
-              [q' pi' d' par' vis']
-              (reduce (fn [[qa pia da para visa] [v idx fwd?]]
-                        (if (contains? visa v)
-                          [qa pia da para visa]
-                          (let [c  (:cost (nth arcs idx))
-                                pv (if fwd? (+ pu c) (- pu c))]
-                            [(q/enqueue qa v)
-                             (assoc pia v pv)
-                             (assoc da v (inc du))
-                             (assoc para v {:node u :arc idx :fwd? fwd?})
-                             (conj visa v)])))
-                      [rest-q pi depth parent visited]
-                      (get t-adj u))]
-          (recur q' pi' d' par' vis'))
-        {:pi pi :depth depth :parent parent}))))
+(defn- make-ints
+  [n]
+  #?(:clj  (int-array n)
+     :cljs (js/Int32Array. n)))
 
-(defn- find-entering-arc
-  "Bland's rule pricing: returns the lowest-index non-tree arc violating
-   optimality (reduced cost < 0 for :lower, > 0 for :upper), or `nil` if optimal."
-  [arcs pi]
-  (let [m (count arcs)]
-    (loop [i 0]
-      (when (< i m)
-        (let [{:keys [from to cost state]} (nth arcs i)]
-          (if (= state :tree)
-            (recur (inc i))
-            (let [rc (+ cost (get pi from 0) (- (get pi to 0)))]
-              (if (or (and (= state :lower) (neg? rc))
-                      (and (= state :upper) (pos? rc)))
-                i
-                (recur (inc i))))))))))
-
-(defn- trace-tree-cycle
-  "Traces the unique cycle in the spanning tree connecting `u` and `v`.
-   Returns a vector of `{:arc idx, :dir +1|-1}` describing how flow changes on
-   each tree arc when pushing `+delta` along `u -> v` (i.e., moving from `v` back
-   to `u` along the tree)."
-  [depth parent u v]
-  ;; Walk both u and v up to their LCA:
-  ;; Path from v -> lca follows child->parent edges; path from lca -> u follows parent->child edges.
-  (loop [cu    u
-         cv    v
-         du    (get depth u)
-         dv    (get depth v)
-         v-up  []
-         u-up  []]
-    (cond
-      (> dv du)
-      (let [{:keys [node arc fwd?]} (get parent cv)]
-        ;; Moving cv -> node: if arc is node->cv (fwd?=true), moving against arc => dir -1
-        (recur cu node du (dec dv)
-               (conj v-up {:arc arc :dir (if fwd? -1 1)})
-               u-up))
-
-      (> du dv)
-      (let [{:keys [node arc fwd?]} (get parent cu)]
-        ;; Moving node -> cu: if arc is node->cu (fwd?=true), moving along arc => dir +1
-        (recur node cv (dec du) dv
-               v-up
-               (conj u-up {:arc arc :dir (if fwd? 1 -1)})))
-
-      (not= cu cv)
-      (let [{nu :node au :arc fu :fwd?} (get parent cu)
-            {nv :node av :arc fv :fwd?} (get parent cv)]
-        (recur nu nv (dec du) (dec dv)
-               (conj v-up {:arc av :dir (if fv -1 1)})
-               (conj u-up {:arc au :dir (if fu 1 -1)})))
-
-      :else
-      (into v-up (rseq u-up)))))
+(defn- make-objs
+  [n]
+  #?(:clj  (object-array n)
+     :cljs (make-array n)))
 
 (defn network-simplex
   "Solves the Minimum-Cost Flow problem on directed graph `g` using Primal
-   Spanning-Tree Network Simplex with Bland's anti-cycling pricing rule.
+   Spanning-Tree Network Simplex with block-search pricing, Cunningham's
+   strongly-feasible leaving rule, and incremental Barr-Glover-Klingman
+   spanning-tree and potential updates.
 
    - 1-arity: reads node demands (`number` or `:demand` key) and edge
      `{:capacity c :cost k}` maps.
@@ -312,74 +233,290 @@
      (when (zero? balance)
        (if (zero? supply)
          {:cost 0 :flows {}}
-         (let [n         (count demands)
-               max-cost  (reduce (fn [s a] (+ s (abs (:cost a)))) 1 arcs)
-               big-m     (* (inc n) max-cost)
-               big-cap   (+ supply (reduce + 1 (map :cap arcs)))
-               orig-cnt  (count arcs)
-               init-orig (mapv (fn [a] (assoc a :flow 0 :state :lower :orig? true)) arcs)
-               [all-arcs init-tree]
-               (reduce-kv (fn [[as ts] u d]
-                            (let [idx (count as)
-                                  arc (if (<= d 0)
-                                        {:from u :to ::root :cap big-cap :cost big-m
-                                         :flow (- d) :state :tree :orig? false}
-                                        {:from ::root :to u :cap big-cap :cost big-m
-                                         :flow d :state :tree :orig? false})]
-                              [(conj as arc) (conj ts idx)]))
-                          [init-orig #{}]
-                          demands)]
-           (loop [cur-arcs all-arcs
-                  tree-set init-tree]
-             (let [{:keys [pi depth parent]} (compute-tree-info cur-arcs tree-set)]
-               (if-let [enter-idx (find-entering-arc cur-arcs pi)]
-                 (let [enter-arc (nth cur-arcs enter-idx)
-                       inc-flow? (= :lower (:state enter-arc))
-                       ;; Cycle oriented in the direction flow increases
-                       e-step    {:arc enter-idx :dir (if inc-flow? 1 -1)}
-                       t-steps   (if inc-flow?
-                                   (trace-tree-cycle depth parent (:from enter-arc) (:to enter-arc))
-                                   (trace-tree-cycle depth parent (:to enter-arc) (:from enter-arc)))
-                       cycle     (into [e-step] t-steps)
-                       ;; Ratio test: find minimum headroom and leaving arc (prefer earliest blocker)
-                       [delta leave-idx leave-dir]
-                       (reduce (fn [[best-d l-idx _l-dir :as best] {:keys [arc dir]}]
-                                 (let [{:keys [flow cap]} (nth cur-arcs arc)
-                                       headroom (if (= dir 1) (- cap flow) flow)]
-                                   (if (or (nil? best-d)
-                                           (< headroom best-d)
-                                           ;; Prefer artificial/lower index deterministically on tie
-                                           (and (= headroom best-d) (< arc l-idx)))
-                                     [headroom arc dir]
-                                     best)))
-                               [nil nil nil]
-                               cycle)
-                       ;; Update flows along cycle
-                       arcs1     (reduce (fn [as {:keys [arc dir]}]
-                                           (update-in as [arc :flow] + (* dir delta)))
-                                         cur-arcs
-                                         cycle)]
-                   (if (= leave-idx enter-idx)
-                     ;; Entering arc flipped directly between :lower and :upper
-                     (let [new-st (if inc-flow? :upper :lower)]
-                       (recur (assoc-in arcs1 [enter-idx :state] new-st) tree-set))
-                     ;; Pivot: enter-idx enters tree, leave-idx leaves to :lower or :upper
-                     (let [leave-st (if (= leave-dir 1) :upper :lower)
-                           arcs2    (-> arcs1
-                                        (assoc-in [enter-idx :state] :tree)
-                                        (assoc-in [leave-idx :state] leave-st))
-                           tree'    (-> tree-set (disj leave-idx) (conj enter-idx))]
-                       (recur arcs2 tree'))))
+         (let [nodes      (vec (keys demands))
+               n          (count nodes)
+               root       n
+               num-nodes  (inc n)
+               node->idx  (loop [i 0 m (transient {})]
+                            (if (< i n)
+                              (recur (inc i) (assoc! m (nth nodes i) i))
+                              (persistent! m)))
+               orig-cnt   (count arcs)
+               total-arcs (+ orig-cnt n)
+               max-cost   (reduce (fn [s a] (+ s (abs (:cost a)))) 1 arcs)
+               big-m      (* num-nodes max-cost)
+               big-cap    (+ supply (reduce + 1 (map :cap arcs)))
+               ;; Arc arrays (0..orig-cnt-1 real, orig-cnt..total-arcs-1 artificial)
+               ;; state: +1 = LOWER (at 0), 0 = TREE, -1 = UPPER (at cap)
+               #?(:clj ^ints a-src :cljs a-src)       (make-ints total-arcs)
+               #?(:clj ^ints a-dst :cljs a-dst)       (make-ints total-arcs)
+               #?(:clj ^ints a-state :cljs a-state)   (make-ints total-arcs)
+               #?(:clj ^objects a-cap :cljs a-cap)    (make-objs total-arcs)
+               #?(:clj ^objects a-cost :cljs a-cost)  (make-objs total-arcs)
+               #?(:clj ^objects a-flow :cljs a-flow)  (make-objs total-arcs)
+               ;; Spanning-tree arrays (0..n-1 real vertices, n = root)
+               #?(:clj ^ints parent :cljs parent)         (make-ints num-nodes)
+               #?(:clj ^ints pred-arc :cljs pred-arc)     (make-ints num-nodes)
+               #?(:clj ^ints pred-dir :cljs pred-dir)     (make-ints num-nodes)
+               #?(:clj ^ints thread :cljs thread)         (make-ints num-nodes)
+               #?(:clj ^ints rev-thread :cljs rev-thread) (make-ints num-nodes)
+               #?(:clj ^ints succ-num :cljs succ-num)     (make-ints num-nodes)
+               #?(:clj ^ints last-succ :cljs last-succ)   (make-ints num-nodes)
+               #?(:clj ^objects pi :cljs pi)              (make-objs num-nodes)
+               ;; Temporary stem buffers for tree re-rooting
+               #?(:clj ^ints stem-nodes :cljs stem-nodes) (make-ints num-nodes)
+               #?(:clj ^ints stem-old-sz :cljs stem-old-sz) (make-ints num-nodes)
+               #?(:clj ^ints stem-orig-last :cljs stem-orig-last) (make-ints num-nodes)
+               #?(:clj ^ints stem-orig-rev :cljs stem-orig-rev) (make-ints num-nodes)
+               #?(:clj ^ints stem-orig-after :cljs stem-orig-after) (make-ints num-nodes)
+               #?(:clj ^ints stem-par-arc :cljs stem-par-arc) (make-ints num-nodes)
+               #?(:clj ^ints stem-par-dir :cljs stem-par-dir) (make-ints num-nodes)
+               block-size (long (max 16 (min total-arcs (long (math/sqrt (* 2.0 (double total-arcs)))))))]
+           ;; Populate original arcs
+           (loop [i 0]
+             (when (< i orig-cnt)
+               (let [{:keys [from to cap cost]} (nth arcs i)]
+                 (aset a-src i (int (get node->idx from)))
+                 (aset a-dst i (int (get node->idx to)))
+                 (aset a-state i (int 1))
+                 (aset a-cap i cap)
+                 (aset a-cost i cost)
+                 (aset a-flow i 0))
+               (recur (inc i))))
+           ;; Initialize root & artificial star tree (upward-strongly-feasible)
+           (aset parent root (int -1))
+           (aset pred-arc root (int -1))
+           (aset pred-dir root (int 0))
+           (aset thread root (int 0))
+           (aset rev-thread root (int (dec n)))
+           (aset succ-num root (int num-nodes))
+           (aset last-succ root (int (dec n)))
+           (aset pi root 0)
+           (loop [u 0]
+             (when (< u n)
+               (let [d   (get demands (nth nodes u) 0)
+                     idx (+ orig-cnt u)]
+                 (if (<= d 0)
+                   (do
+                     (aset a-src idx (int u))
+                     (aset a-dst idx (int root))
+                     (aset a-flow idx (- d))
+                     (aset pred-dir u (int 1))
+                     (aset pi u (- big-m)))
+                   (do
+                     (aset a-src idx (int root))
+                     (aset a-dst idx (int u))
+                     (aset a-flow idx d)
+                     (aset pred-dir u (int -1))
+                     (aset pi u big-m)))
+                 (aset a-state idx (int 0))
+                 (aset a-cap idx big-cap)
+                 (aset a-cost idx big-m)
+                 (aset parent u (int root))
+                 (aset pred-arc u (int idx))
+                 (aset thread u (int (if (= u (dec n)) root (inc u))))
+                 (aset rev-thread u (int (if (zero? u) root (dec u))))
+                 (aset succ-num u (int 1))
+                 (aset last-succ u (int u)))
+               (recur (inc u))))
+           ;; Helper: block-search pricing returning [enter-idx next-cursor] or nil
+           (letfn [(find-entering [start-arc]
+                     (loop [scanned 0
+                            cur     (long start-arc)
+                            in-blk  0
+                            best-e  -1
+                            best-v  0]
+                       (if (>= scanned total-arcs)
+                         (when (not= best-e -1) [best-e cur])
+                         (let [st  (aget a-state cur)
+                               nxt (let [nx (inc cur)] (if (== nx total-arcs) 0 nx))
+                               [be bv]
+                               (if (zero? st)
+                                 [best-e best-v]
+                                 (let [rc  (+ (aget a-cost cur)
+                                              (- (aget pi (aget a-src cur))
+                                                 (aget pi (aget a-dst cur))))
+                                       val (if (== st 1) rc (- rc))]
+                                   (if (< val best-v)
+                                     [cur val]
+                                     [best-e best-v])))
+                               ib' (inc in-blk)]
+                           (if (and (>= ib' block-size) (not= be -1))
+                             [be nxt]
+                             (recur (inc scanned) nxt (if (>= ib' block-size) 0 ib') be bv))))))
+                   (find-join [u v]
+                     (loop [a (long u) b (long v)]
+                       (if (== a b)
+                         a
+                         (if (< (aget succ-num a) (aget succ-num b))
+                           (recur (aget parent a) b)
+                           (recur a (aget parent b))))))
+                   (pivot-tree! [u-in v-in in-arc u-out]
+                     ;; 1. Detach T2 (rooted at u-out) from main tree T1
+                     (let [v-out        (aget parent u-out)
+                           old-succ-num (aget succ-num u-out)
+                           old-last     (aget last-succ u-out)
+                           before-t2    (aget rev-thread u-out)
+                           after-t2     (aget thread old-last)]
+                       (aset thread before-t2 after-t2)
+                       (aset rev-thread after-t2 before-t2)
+                       (loop [p v-out]
+                         (when (not= p -1)
+                           (aset succ-num p (int (- (aget succ-num p) old-succ-num)))
+                           (when (== (aget last-succ p) old-last)
+                             (aset last-succ p before-t2))
+                           (recur (aget parent p))))
+                       ;; 2. Re-root T2 at u-in (when u-in != u-out)
+                       (let [new-last
+                             (if (== u-in u-out)
+                               old-last
+                               (let [k          (loop [cur u-in idx 0]
+                                                  (aset stem-nodes idx (int cur))
+                                                  (aset stem-old-sz idx (aget succ-num cur))
+                                                  (aset stem-orig-last idx (aget last-succ cur))
+                                                  (aset stem-orig-rev idx (aget rev-thread cur))
+                                                  (aset stem-orig-after idx (aget thread (aget last-succ cur)))
+                                                  (aset stem-par-arc idx (aget pred-arc cur))
+                                                  (aset stem-par-dir idx (aget pred-dir cur))
+                                                  (if (== cur u-out)
+                                                    idx
+                                                    (recur (aget parent cur) (inc idx))))
+                                     ;; Splice each s_{i-1} out of s_i's thread and link s_0 -> s_1 -> ... -> s_k
+                                     final-last (loop [i 1 tail (aget stem-orig-last 0)]
+                                                  (if (> i k)
+                                                    tail
+                                                    (let [prev-last (aget stem-orig-last (dec i))
+                                                          prev-rev  (aget stem-orig-rev (dec i))
+                                                          si        (aget stem-nodes i)
+                                                          si-last   (aget stem-orig-last i)
+                                                          si-last'  (if (== si-last prev-last) prev-rev si-last)]
+                                                      ;; Splice [prev-s .. prev-last] out of si's block
+                                                      (when (not= si-last prev-last)
+                                                        (let [after-prev (aget stem-orig-after (dec i))]
+                                                          (aset thread prev-rev after-prev)
+                                                          (aset rev-thread after-prev prev-rev)))
+                                                      ;; Append [si .. si-last'] after tail
+                                                      (aset thread tail si)
+                                                      (aset rev-thread si tail)
+                                                      (recur (inc i) si-last'))))]
+                                 ;; Update parent, pred-arc, pred-dir, succ-num, last-succ along stem
+                                 (aset succ-num u-in (int old-succ-num))
+                                 (aset last-succ u-in (int final-last))
+                                 (loop [i 1]
+                                   (when (<= i k)
+                                     (let [prev-s (aget stem-nodes (dec i))
+                                           si     (aget stem-nodes i)]
+                                       (aset parent si prev-s)
+                                       (aset pred-arc si (aget stem-par-arc (dec i)))
+                                       (aset pred-dir si (int (- (aget stem-par-dir (dec i)))))
+                                       (aset succ-num si (int (- old-succ-num (aget stem-old-sz (dec i)))))
+                                       (aset last-succ si (int final-last)))
+                                     (recur (inc i))))
+                                 final-last))
+                             ;; 3. Attach re-rooted T2 ([u-in .. new-last]) right after v-in in T1
+                             after-v (aget thread v-in)
+                             p-dir   (int (if (== u-in (aget a-src in-arc)) 1 -1))]
+                         (aset thread v-in (int u-in))
+                         (aset rev-thread u-in (int v-in))
+                         (aset thread new-last after-v)
+                         (aset rev-thread after-v (int new-last))
+                         (aset parent u-in (int v-in))
+                         (aset pred-arc u-in (int in-arc))
+                         (aset pred-dir u-in p-dir)
+                         (loop [p v-in]
+                           (when (not= p -1)
+                             (aset succ-num p (int (+ (aget succ-num p) old-succ-num)))
+                             (when (== (aget last-succ p) v-in)
+                               (aset last-succ p (int new-last)))
+                             (recur (aget parent p))))
+                         ;; 4. Update potentials in T2 by constant shift sigma
+                         (let [new-pi-u (- (aget pi v-in)
+                                           (if (== p-dir 1)
+                                             (aget a-cost in-arc)
+                                             (- (aget a-cost in-arc))))
+                               sigma    (- new-pi-u (aget pi u-in))]
+                           (when-not (zero? sigma)
+                             (loop [x u-in]
+                               (aset pi x (+ (aget pi x) sigma))
+                               (when (not= x new-last)
+                                 (recur (aget thread x)))))))))]
+             ;; Main Simplex Pivot Loop
+             (loop [cursor 0]
+               (if-let [[in-arc next-cur] (find-entering cursor)]
+                 (let [in-st (aget a-state in-arc)
+                       u-in  (if (== in-st 1) (aget a-src in-arc) (aget a-dst in-arc))
+                       v-in  (if (== in-st 1) (aget a-dst in-arc) (aget a-src in-arc))
+                       join  (find-join u-in v-in)
+                       ;; Cunningham's strongly-feasible leaving rule:
+                       ;; 1. Start with entering arc itself (result = 0)
+                       ;; 2. Walk u-in -> join (strict < : closest to u-in wins ties)
+                       [d1 r1 uo1]
+                       (loop [x u-in best-d (aget a-cap in-arc) res 0 u-out -1]
+                         (if (== x join)
+                           [best-d res u-out]
+                           (let [e  (aget pred-arc x)
+                                 hr (if (== (aget pred-dir x) 1)
+                                      (aget a-flow e)
+                                      (- (aget a-cap e) (aget a-flow e)))]
+                             (if (< hr best-d)
+                               (recur (aget parent x) hr 1 x)
+                               (recur (aget parent x) best-d res u-out)))))
+                       ;; 3. Walk v-in -> join (<= : closest to join wins ties)
+                       [delta res u-out]
+                       (loop [x v-in best-d d1 r r1 uo uo1]
+                         (if (== x join)
+                           [best-d r uo]
+                           (let [e  (aget pred-arc x)
+                                 hr (if (== (aget pred-dir x) 1)
+                                      (- (aget a-cap e) (aget a-flow e))
+                                      (aget a-flow e))]
+                             (if (<= hr best-d)
+                               (recur (aget parent x) hr 2 x)
+                               (recur (aget parent x) best-d r uo)))))]
+                   ;; Augment flow along cycle when delta > 0
+                   (when (pos? delta)
+                     (let [df (if (== in-st 1) delta (- delta))]
+                       (aset a-flow in-arc (+ (aget a-flow in-arc) df)))
+                     (loop [x u-in]
+                       (when (not= x join)
+                         (let [e  (aget pred-arc x)
+                               df (if (== (aget pred-dir x) 1) (- delta) delta)]
+                           (aset a-flow e (+ (aget a-flow e) df)))
+                         (recur (aget parent x))))
+                     (loop [x v-in]
+                       (when (not= x join)
+                         (let [e  (aget pred-arc x)
+                               df (if (== (aget pred-dir x) 1) delta (- delta))]
+                           (aset a-flow e (+ (aget a-flow e) df)))
+                         (recur (aget parent x)))))
+                   ;; Update basis
+                   (if (zero? res)
+                     ;; Entering arc flipped directly between LOWER (+1) and UPPER (-1)
+                     (do
+                       (aset a-state in-arc (int (- in-st)))
+                       (recur next-cur))
+                     (let [leave-arc (aget pred-arc u-out)
+                           leave-st  (int (if (zero? (aget a-flow leave-arc)) 1 -1))]
+                       (aset a-state in-arc (int 0))
+                       (aset a-state leave-arc leave-st)
+                       (if (== res 1)
+                         (pivot-tree! u-in v-in in-arc u-out)
+                         (pivot-tree! v-in u-in in-arc u-out))
+                       (recur next-cur))))
                  ;; Optimal: verify no artificial arc carries positive flow
-                 (let [art-arcs (subvec cur-arcs orig-cnt)]
-                   (when (every? #(zero? (:flow %)) art-arcs)
-                     (let [orig-final (subvec cur-arcs 0 orig-cnt)
-                           flows      (reduce (fn [m {:keys [from to flow]}]
-                                                (if (pos? flow) (assoc m [from to] flow) m))
-                                              {}
-                                              orig-final)
-                           cost       (reduce (fn [c {:keys [flow cost]}]
-                                                (+ c (* flow cost)))
-                                              0
-                                              orig-final)]
-                       {:cost cost :flows flows}))))))))))))
+                 (when (loop [i orig-cnt]
+                         (if (< i total-arcs)
+                           (if (zero? (aget a-flow i))
+                             (recur (inc i))
+                             false)
+                           true))
+                   (loop [i 0 flows (transient {}) total-cost 0]
+                     (if (< i orig-cnt)
+                       (let [f (aget a-flow i)]
+                         (if (pos? f)
+                           (let [{:keys [from to cost]} (nth arcs i)]
+                             (recur (inc i)
+                                    (assoc! flows [from to] f)
+                                    (+ total-cost (* f cost))))
+                           (recur (inc i) flows total-cost)))
+                       {:cost total-cost :flows (persistent! flows)}))))))))))))
