@@ -1,10 +1,10 @@
 {:cljdoc.doc/tree
  [["Overview" {:file "README.md"}]
   ["Guides"
-   [["Graph Basics, Models & Transforms" {:file "doc/getting-started.md"}]
-    ["Traversal, Connectivity & Spanning Trees" {:file "doc/traversal-and-connectivity.md"}]
-    ["Pathfinding, Custom Weights, Flow & Matching" {:file "doc/pathfinding-and-flow.md"}]
-    ["Centrality, Health, Communities & Approximation" {:file "doc/centrality-and-communities.md"}]
-    ["Properties, Generators, Grids & Pure I/O" {:file "doc/properties-and-io.md"}]]]
+   ["Graph Basics, Models & Transforms" {:file "doc/getting-started.md"}]
+   ["Traversal, Connectivity & Spanning Trees" {:file "doc/traversal-and-connectivity.md"}]
+   ["Pathfinding, Custom Weights, Flow & Matching" {:file "doc/pathfinding-and-flow.md"}]
+   ["Centrality, Health, Communities & Approximation" {:file "doc/centrality-and-communities.md"}]
+   ["Properties, Generators, Grids & Pure I/O" {:file "doc/properties-and-io.md"}]]
   ["Changelog" {:file "CHANGELOG.md"}]
   ["Roadmap" {:file "ROADMAP.md"}]]}
