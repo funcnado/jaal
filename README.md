@@ -128,7 +128,7 @@ All **13 core categories (117 / 117 items)** are implemented. See [ROADMAP.md](R
 | **Pathfinding** | `jaal.pathfinding`, `jaal.pathfinding.*` | Dijkstra, A*, bidirectional, Bellman-Ford, Floyd-Warshall, Johnson, Yen's K-shortest, Suurballe, Brandes, LCA, Chinese Postman |
 | **Connectivity & MST** | `jaal.connectivity`, `jaal.mst` | Tarjan/Kosaraju SCCs, bridges, articulation points, K-core, Kruskal, Prim, Boruvka, Chu-Liu/Edmonds, HyperLogLog reachability |
 | **Flow, Cuts & Matching** | `jaal.flow`, `jaal.matching` | Edmonds-Karp, Dinic, Push-Relabel, Stoer-Wagner, Karger-Stein, Successive Shortest Path, Network Simplex, Hopcroft-Karp, Hungarian, Blossom, Gale-Shapley |
-| **Graph Properties** | `jaal.property`, `jaal.property.*` | Bipartite, Eulerian, Bron-Kerbosch cliques, DSATUR/exact coloring, treewidth, exact DMP planarity + Kuratowski witnesses, 128-bit WL hashing |
+| **Graph Properties** | `jaal.property`, `jaal.property.*` | Bipartite, Eulerian, Bron-Kerbosch cliques, DSATUR/exact coloring, treewidth, exact O(V) Left-Right planarity + Kuratowski witnesses, 128-bit WL hashing |
 | **DAG & MultiGraph** | `jaal.dag`, `jaal.multi` | Acyclicity-enforced `DAG` (critical path, transitive reduction/closure, LCA), parallel-edge `MultiGraph` |
 | **Centrality, Health & Approx** | `jaal.centrality`, `jaal.health`, `jaal.approximate` | PageRank, betweenness, closeness, harmonic, eigenvector, Katz, Alpha, diameter/assortativity, 2-approx vertex cover/TSP/max-cut |
 | **Community Detection** | `jaal.community`, `jaal.community.*` | Louvain, Leiden, Label Propagation, Walktrap, Infomap, Girvan-Newman, Clique Percolation, Fluid, Local (PPR), Modularity & NMI |

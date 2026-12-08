@@ -2,6 +2,22 @@
 
 All notable changes to Jaal will be documented in this file.
 
+## Unreleased
+
+### Added
+- Re-exported `implicit-dijkstra`, `implicit-a-star`, and `implicit-bellman-ford` on the `jaal.pathfinding` facade.
+
+### Changed & Performance
+- **Linear-time Planarity** (`jaal.property.planarity`): Replaced O(V^2) DMP face-splitting with Brandes' iterative O(V) Left-Right planarity testing and combinatorial embedding algorithm (~178× faster on 10×10 grids, stack-safe on 10k+ vertex grids).
+- **Network Simplex** (`jaal.flow.min-cost`): Upgraded to block-search pricing, Cunningham's strongly-feasible leaving rule, and incremental Barr–Glover–Klingman spanning-tree and potential updates (~26× faster).
+- **Centrality** (`jaal.centrality`): Switched PageRank, HITS, eigenvector, alpha, and Katz centrality to portable CSR typed-array power iteration (~10× faster).
+- **Max-Flow** (`jaal.flow`): Added a flat-array numeric fast path to Dinic max-flow (~6.7× faster).
+- **MST, Pathfinding & Analysis** (`jaal.mst`, `jaal.pathfinding`, `jaal.connectivity`, `jaal.property`, `jaal.community`): Optimized Kruskal/Prim MST edge extraction and Union-Find, direct transient loop in Dijkstra, and eliminated primitive loop auto-boxing in SCC, bridges, WL hashing, and triangle counting.
+
+### Fixed
+- **Network Simplex** (`jaal.flow/network-simplex`): Fixed an early-exit bug on zero-demand graphs that skipped negative-cost circulation cycles.
+- **Documentation & Tests**: Fixed generator function names and added cookbook recipe output in `doc/`; eliminated a rare `gen/such-that` retry flake in `flow-pbt-test`.
+
 ## 0.1.0 — 2026-12-07
 
 ### Added
