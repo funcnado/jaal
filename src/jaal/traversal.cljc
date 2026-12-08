@@ -155,11 +155,11 @@
                                  [(rand-nth nbrs) nil])]
                  (recur nxt (dec rem) (conj! trail nxt) st'))))))))))
 
-(def topological-sort
+(def ^{:arglists '([g])} topological-sort
   "Kahn's topological sort for directed graphs. See `jaal.traversal.sort/topological-sort`."
   sort/topological-sort)
 
-(def lexicographical-topological-sort
+(def ^{:arglists '([g] [g compare-fn])} lexicographical-topological-sort
   "Deterministic lexicographical topological sort for directed graphs.
    See `jaal.traversal.sort/lexicographical-topological-sort`."
   sort/lexicographical-topological-sort)

@@ -334,10 +334,10 @@
 ;; Tree Decomposition & Treewidth Upper Bound (Delegation)
 ;; =============================================================================
 
-(def tree-decomposition
+(def ^{:arglists '([g] [g opts])} tree-decomposition
   "Constructs a heuristic tree decomposition (delegates to `jaal.property.tree-decomposition`)."
   td/tree-decomposition)
 
-(def treewidth-upper-bound
+(def ^{:arglists '([g] [g opts])} treewidth-upper-bound
   "Returns a heuristic treewidth upper bound (delegates to `jaal.property.tree-decomposition`)."
   td/treewidth-upper-bound)

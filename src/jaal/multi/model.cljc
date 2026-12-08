@@ -96,7 +96,7 @@
   (ensure-multigraph! mg)
   (count (:nodes mg)))
 
-(def node-count
+(def ^{:arglists '([mg])} node-count
   "Alias for `order`."
   order)
 

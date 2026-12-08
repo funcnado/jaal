@@ -169,32 +169,137 @@
 ;; Queries (O(1) / O(deg) Delegation to Underlying Graph)
 ;; =============================================================================
 
-(defn has-node? [dag id] (model/has-node? (to-graph dag) id))
-(defn has-edge? [dag u v] (model/has-edge? (to-graph dag) u v))
-(defn node-data [dag id] (model/node-data (to-graph dag) id))
-(defn edge-data [dag u v] (model/edge-data (to-graph dag) u v))
-(defn nodes [dag] (model/nodes (to-graph dag)))
-(defn order [dag] (model/order (to-graph dag)))
-(defn edge-count [dag] (model/edge-count (to-graph dag)))
-(defn in-degree [dag id] (model/in-degree (to-graph dag) id))
-(defn out-degree [dag id] (model/out-degree (to-graph dag) id))
-(defn successors [dag id] (model/successors (to-graph dag) id))
-(defn predecessors [dag id] (model/predecessors (to-graph dag) id))
-(defn successor-ids [dag id] (model/successor-ids (to-graph dag) id))
-(defn predecessor-ids [dag id] (model/predecessor-ids (to-graph dag) id))
+(defn has-node?
+  "Returns true if `id` is present in `dag`."
+  [dag id]
+  (model/has-node? (to-graph dag) id))
+
+(defn has-edge?
+  "Returns true if a directed edge `u -> v` exists in `dag`."
+  [dag u v]
+  (model/has-edge? (to-graph dag) u v))
+
+(defn node-data
+  "Returns the data map/value associated with `id` in `dag`, or `nil`."
+  [dag id]
+  (model/node-data (to-graph dag) id))
+
+(defn edge-data
+  "Returns the weight/data associated with edge `u -> v` in `dag`, or `nil`."
+  [dag u v]
+  (model/edge-data (to-graph dag) u v))
+
+(defn nodes
+  "Returns a sequence of all node IDs in `dag`."
+  [dag]
+  (model/nodes (to-graph dag)))
+
+(defn order
+  "Returns the number of nodes in `dag`."
+  [dag]
+  (model/order (to-graph dag)))
+
+(defn edge-count
+  "Returns the number of directed edges in `dag`."
+  [dag]
+  (model/edge-count (to-graph dag)))
+
+(defn in-degree
+  "Returns the number of incoming edges to `id` in `dag`."
+  [dag id]
+  (model/in-degree (to-graph dag) id))
+
+(defn out-degree
+  "Returns the number of outgoing edges from `id` in `dag`."
+  [dag id]
+  (model/out-degree (to-graph dag) id))
+
+(defn successors
+  "Returns a map `{dst weight}` of outgoing neighbors of `id` in `dag`."
+  [dag id]
+  (model/successors (to-graph dag) id))
+
+(defn predecessors
+  "Returns a map `{src weight}` of incoming neighbors of `id` in `dag`."
+  [dag id]
+  (model/predecessors (to-graph dag) id))
+
+(defn successor-ids
+  "Returns a sequence of outgoing neighbor IDs of `id` in `dag`."
+  [dag id]
+  (model/successor-ids (to-graph dag) id))
+
+(defn predecessor-ids
+  "Returns a sequence of incoming neighbor IDs of `id` in `dag`."
+  [dag id]
+  (model/predecessor-ids (to-graph dag) id))
 
 ;; =============================================================================
 ;; DAG Algorithm Re-exports
 ;; =============================================================================
 
-(def topological-sort alg/topological-sort)
-(def topological-generations alg/topological-generations)
-(def longest-path alg/longest-path)
-(def shortest-path alg/shortest-path)
-(def single-source-distances alg/single-source-distances)
-(def sources alg/sources)
-(def sinks alg/sinks)
-(def ancestors alg/ancestors)
-(def descendants alg/descendants)
-(def path-count alg/path-count)
-(def lowest-common-ancestors alg/lowest-common-ancestors)
+(def ^{:arglists '([dag])} topological-sort
+  "Returns a topological ordering vector of all nodes in `dag`.
+   Total function: O(V + E)."
+  alg/topological-sort)
+
+(def ^{:arglists '([dag])} topological-generations
+  "Partitions `dag` into topological generations (vector of vectors).
+   Each generation contains nodes with the same longest hop-distance from
+   sources — nodes within the same generation have no dependencies on each other
+   and can be processed in parallel.
+
+   Time complexity: O(V + E)."
+  alg/topological-generations)
+
+(def ^{:arglists '([dag] [dag from to])} longest-path
+  "Finds a maximum-weight path in weighted `dag` in O(V + E) time.
+
+   - 1-arity `(longest-path dag)`: finds the global critical path across all
+     nodes. Returns `{:nodes [...] :weight w}` (`{:nodes [] :weight 0}` if empty).
+   - 3-arity `(longest-path dag from to)`: finds the longest path from `from`
+     to `to`. Returns `{:nodes [...] :weight w}` or `nil` if unreachable."
+  alg/longest-path)
+
+(def ^{:arglists '([dag from to])} shortest-path
+  "Finds the minimum-weight path from `from` to `to` in weighted `dag`
+   (supports negative edge weights) in O(V + E) time.
+   Returns `{:nodes [...] :weight w}` or `nil` if unreachable."
+  alg/shortest-path)
+
+(def ^{:arglists '([dag from])} single-source-distances
+  "Computes shortest distances from `from` to all reachable nodes in `dag`
+   (supports negative edge weights) in O(V + E) time.
+   Returns `{node dist ...}`, or `{}` if `from` is not present."
+  alg/single-source-distances)
+
+(def ^{:arglists '([dag])} sources
+  "Returns a vector of all source nodes (`in-degree == 0`) in `dag`. O(V)."
+  alg/sources)
+
+(def ^{:arglists '([dag])} sinks
+  "Returns a vector of all sink nodes (`out-degree == 0`) in `dag`. O(V)."
+  alg/sinks)
+
+(def ^{:arglists '([dag node])} ancestors
+  "Returns the set of all ancestors of `node` in `dag` (including `node` itself),
+   or `#{}` if `node` is not in `dag`. O(V + E)."
+  alg/ancestors)
+
+(def ^{:arglists '([dag node])} descendants
+  "Returns the set of all descendants of `node` in `dag` (including `node` itself),
+   or `#{}` if `node` is not in `dag`. O(V + E)."
+  alg/descendants)
+
+(def ^{:arglists '([dag from to])} path-count
+  "Counts the exact number of distinct directed paths from `from` to `to` in
+   `dag` in O(V + E) time (uses arbitrary-precision arithmetic on CLJ)."
+  alg/path-count)
+
+(def ^{:arglists '([dag node-a node-b])} lowest-common-ancestors
+  "Returns the set of all Lowest Common Ancestors (LCAs) of `node-a` and `node-b`
+   in `dag` — common ancestors that are not proper ancestors of any other common
+   ancestor. Returns `#{}` if either node is missing or no common ancestor exists.
+
+   Time complexity: O(V + E)."
+  alg/lowest-common-ancestors)

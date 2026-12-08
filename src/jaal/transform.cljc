@@ -85,7 +85,7 @@
 ;; Structure & Direction Conversions
 ;; =============================================================================
 
-(def transpose
+(def ^{:arglists '([g])} transpose
   "Reverses all edge directions in O(1) time. No-op for undirected graphs."
   model/transpose)
 
@@ -555,7 +555,7 @@
                    (merge-outer (:out-edges g1) (:out-edges g2))
                    (merge-outer (:in-edges g1) (:in-edges g2)))))
 
-(def compose
+(def ^{:arglists '([g1 g2])} compose
   "Composes two graphs by merging overlapping nodes and edges (alias for `union`)."
   union)
 

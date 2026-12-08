@@ -57,18 +57,83 @@
   (<= (count (weakly-connected-components g)) 1))
 
 ;; Re-exports
-(def strongly-connected-components scc/strongly-connected-components)
-(def tarjan scc/tarjan)
-(def kosaraju scc/kosaraju)
+(def ^{:arglists '([g])} strongly-connected-components
+  "Alias for `tarjan`. Finds all strongly connected components of `g`."
+  scc/strongly-connected-components)
 
-(def bridges-and-articulation-points analysis/bridges-and-articulation-points)
-(def bridges analysis/bridges)
-(def articulation-points analysis/articulation-points)
+(def ^{:arglists '([g])} tarjan
+  "Finds all strongly connected components of `g` using iterative Tarjan's
+   algorithm.
 
-(def k-core k-core-ns/k-core)
-(def core-numbers k-core-ns/core-numbers)
-(def degeneracy k-core-ns/degeneracy)
-(def shell-decomposition k-core-ns/shell-decomposition)
+   Returns a vector of component vectors (each non-empty) in reverse
+   topological order of the condensation DAG.
 
-(def reachability-counts reachability/counts)
-(def reachability-counts-estimate reachability/counts-estimate)
+   Time complexity: O(V + E). Space complexity: O(V)."
+  scc/tarjan)
+
+(def ^{:arglists '([g])} kosaraju
+  "Finds all strongly connected components of `g` using iterative two-pass
+   Kosaraju's algorithm, leveraging Jaal's O(1) `model/transpose`.
+
+   Returns a vector of component vectors (in topological order of the
+   condensation DAG).
+
+   Time complexity: O(V + E). Space complexity: O(V)."
+  scc/kosaraju)
+
+(def ^{:arglists '([g])} bridges-and-articulation-points
+  "Finds all bridges (cut edges) and articulation points (cut vertices) in
+   undirected graph `g` using iterative Tarjan DFS.
+
+   Returns `{:bridges [[u v] ...], :articulation-points #{...}}`.
+   Throws if `g` is directed.
+
+   Time complexity: O(V + E). Space complexity: O(V)."
+  analysis/bridges-and-articulation-points)
+
+(def ^{:arglists '([g])} bridges
+  "Returns a vector of bridge edges `[u v]` in undirected graph `g`."
+  analysis/bridges)
+
+(def ^{:arglists '([g])} articulation-points
+  "Returns a set of articulation points (cut vertices) in undirected graph `g`."
+  analysis/articulation-points)
+
+(def ^{:arglists '([g k])} k-core
+  "Extracts the `k`-core induced subgraph of undirected graph `g`: the maximal
+   subgraph in which every vertex has degree at least `k`.
+
+   Throws if `g` is directed or `k` is not a non-negative integer."
+  k-core-ns/k-core)
+
+(def ^{:arglists '([g])} core-numbers
+  "Computes the core number of every vertex in undirected graph `g` using
+   Batagelj-Zaveršnik O(V + E) bucket peeling.
+
+   Self-loops are ignored for neighbor degree counts.
+   Returns `{node-id core-number}`. Throws if `g` is directed."
+  k-core-ns/core-numbers)
+
+(def ^{:arglists '([g])} degeneracy
+  "Returns the degeneracy of undirected graph `g` (the maximum core number,
+   or `0` for an empty graph)."
+  k-core-ns/degeneracy)
+
+(def ^{:arglists '([g])} shell-decomposition
+  "Groups vertices of undirected graph `g` by their exact core number (k-shells).
+   Returns `{k #{node-ids...}}`."
+  k-core-ns/shell-decomposition)
+
+(def ^{:arglists '([g direction])} reachability-counts
+  "Computes the exact number of reachable other nodes (`:descendants` or
+   `:ancestors`) for every node in `g`.
+
+   Returns `{node-id count}` (excluding the node itself)."
+  reachability/counts)
+
+(def ^{:arglists '([g direction])} reachability-counts-estimate
+  "Estimates the number of reachable other nodes (`:descendants` or `:ancestors`)
+   for every node in `g` using HyperLogLog sketches (O(V) space, ~3.25% error).
+
+   Returns `{node-id estimated-count}` (excluding the node itself)."
+  reachability/counts-estimate)

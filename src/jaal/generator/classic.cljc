@@ -193,7 +193,7 @@
            rungs (for [i (range n)] [i (+ n i)])]
        (build-graph (* 2 n) (concat top bot rungs) opts)))))
 
-(def prism
+(def ^{:arglists '([n] [n opts])} prism
   "Alias for `circular-ladder`."
   circular-ladder)
 

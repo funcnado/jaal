@@ -146,6 +146,6 @@
             (recur (rest rem) vis' (conj! sccs comp))))
         (persistent! sccs)))))
 
-(def strongly-connected-components
+(def ^{:arglists '([g])} strongly-connected-components
   "Alias for `tarjan`. Finds all strongly connected components of `g`."
   tarjan)

@@ -207,5 +207,31 @@
                (make-result (persistent! mst') :boruvka zero add)))))))))
 
 ;; Re-exports for Directed MSA and Uniform Spanning Tree
-(def minimum-arborescence edmonds/minimum-arborescence)
-(def uniform-spanning-tree wilson/uniform-spanning-tree)
+(def ^{:arglists '([g root] [g root opts])} minimum-arborescence
+  "Computes the Minimum Spanning Arborescence (MSA) of directed graph `g`
+   rooted at `root` using Chu-Liu/Edmonds' algorithm.
+
+   `opts` (optional map):
+   - `:zero`     — weight identity (default `0`)
+   - `:add`      — weight addition for total (default `+`)
+   - `:subtract` — weight subtraction for cycle reweighting (default `-`)
+   - `:compare`  — 3-way weight comparator (default `compare`)
+
+   Returns `{:edges [{:from u :to v :weight w} ...], :total-weight sum, :root root, :algorithm :edmonds}`,
+   or `nil` if `root` is absent or not all vertices are reachable from `root`.
+   Throws if `g` is undirected."
+  edmonds/minimum-arborescence)
+
+(def ^{:arglists '([g] [g opts])} uniform-spanning-tree
+  "Samples a Uniform Spanning Tree (or Forest on disconnected graphs) of
+   undirected graph `g` via Wilson's loop-erased random walk algorithm.
+
+   `opts` (optional map):
+   - `:root` — preferred root node (used for its component)
+   - `:seed` — optional integer seed for deterministic sampling
+   - `:zero` — weight identity for `:total-weight` (default `0`)
+   - `:add`  — weight addition fn (default `+`)
+
+   Returns `{:edges [{:from u :to v :weight w} ...], :total-weight sum, :algorithm :wilson}`.
+   Throws if `g` is directed."
+  wilson/uniform-spanning-tree)
