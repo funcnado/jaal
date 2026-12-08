@@ -5,6 +5,8 @@
    ["Traversal, Connectivity & Spanning Trees" {:file "doc/traversal-and-connectivity.md"}]
    ["Pathfinding, Custom Weights, Flow & Matching" {:file "doc/pathfinding-and-flow.md"}]
    ["Centrality, Health, Communities & Approximation" {:file "doc/centrality-and-communities.md"}]
-   ["Properties, Generators, Grids & Pure I/O" {:file "doc/properties-and-io.md"}]]
+   ["Properties, Generators, Grids & Pure I/O" {:file "doc/properties-and-io.md"}]
+   ["Cookbook & End-to-End Recipes" {:file "doc/cookbook.md"}]
+   ["Portability & Performance" {:file "doc/portability-and-performance.md"}]]
   ["Changelog" {:file "CHANGELOG.md"}]
   ["Roadmap" {:file "ROADMAP.md"}]]}

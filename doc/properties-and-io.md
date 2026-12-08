@@ -26,10 +26,12 @@
 
 ## Generators, 2D Grids & Mazes
 
-* `jaal.generator.classic` — complete, cycle, star, wheel, hypercube, Platonic solids, Petersen, Tutte, barbell, lollipop, Turán
-* `jaal.generator.random` — Erdős-Rényi (`gnp`, `gnm`), Barabási-Albert, Watts-Strogatz, Stochastic Block Model, R-MAT, random regular, configuration model
-* `jaal.grid` — build 2D or toroidal lattice graphs from nested vectors with `:rook` (4-way), `:queen` (8-way), `:bishop`, `:knight`, or custom offsets plus walkability predicates and distance heuristics
-* `jaal.generator.maze` — 12 maze algorithms (recursive backtracker, Wilson's, Aldous-Broder, Prim's, Kruskal's, Eller's, Hunt-and-Kill, Growing Tree, Binary Tree, Sidewinder, Recursive Division, Braided)
+| Namespace | Highlights |
+| :--- | :--- |
+| `jaal.generator.classic` | `complete`, `cycle`, `path`, `star`, `wheel`, `hypercube`, `grid-2d`, Platonic solids (`tetrahedron`, `cube`, `octahedron`, `dodecahedron`, `icosahedron`), `petersen`, `tutte`, `barbell`, `lollipop`, `turan` |
+| `jaal.generator.random` | `erdos-renyi-gnp`, `erdos-renyi-gnm`, `barabasi-albert`, `watts-strogatz`, `sbm`, `dcsbm`, `hsbm`, `rmat`, `kronecker`, `random-regular`, `configuration-model`, `geometric-2d`, `waxman` |
+| `jaal.grid` | 2D & toroidal lattices via `from-2d` with `:rook`, `:queen`, `:bishop`, `:knight`, or custom offsets; walkability predicates (`avoiding`, `walkable`, `including`); Manhattan/Chebyshev/Octile & toroidal heuristics |
+| `jaal.generator.maze` | 12 spanning-tree maze generators: `binary-tree`, `sidewinder`, `recursive-backtracker`, `hunt-and-kill`, `aldous-broder`, `wilson`, `kruskal`, `prim-simplified`, `prim-true`, `ellers`, `growing-tree`, `recursive-division` |
 
 End-to-end 2D obstacle grid routing with `jaal.grid` + A\* + ASCII rendering:
 
@@ -67,8 +69,17 @@ End-to-end 2D obstacle grid routing with `jaal.grid` + A\* + ASCII rendering:
 
 Every renderer and I/O namespace is **100% pure** (`graph ↔ string/data`) with zero file-system side effects, making them directly usable in JVM Clojure, ClojureScript, and Babashka:
 
-* **Renderers:** `jaal.render.dot` (Graphviz DOT), `jaal.render.mermaid` (Mermaid flowcharts), `jaal.render.ascii` (ASCII & Unicode mazes/grids)
-* **Formats:** `jaal.io.edn` (lossless native EDN for `Graph`, `DAG`, `MultiGraph`), `jaal.io.json` (D3, Cytoscape, Vis.js, NetworkX data adapters), `jaal.io.graphml`, `jaal.io.tgf`, `jaal.io.list` (edge/adjacency lists), `jaal.io.matrix` (adjacency matrices)
+| Namespace | Direction | Models Supported | Notes |
+| :--- | :--- | :--- | :--- |
+| `jaal.render.dot` | Export (`to-dot`) | `Graph`, `DAG`, `MultiGraph` | Highlight nodes/edges, cluster `:subgraphs`, custom attrs |
+| `jaal.render.mermaid` | Export (`to-mermaid`) | `Graph`, `DAG`, `MultiGraph` | Direction, node shapes, highlights, `:subgraphs` |
+| `jaal.render.ascii` | Export (`maze->ascii`, `grid->ascii`, `graph->ascii`) | Mazes, grids, `Graph`, `DAG`, `MultiGraph` | `:ascii` and `:unicode` box-drawing, solution `:path` |
+| `jaal.io.edn` | Round-trip (`serialize` / `parse`, `to-data` / `from-data`) | `Graph`, `DAG`, `MultiGraph` | **Lossless** native Clojure values & node/edge payloads |
+| `jaal.io.json` | Round-trip (`to-d3`, `to-cytoscape`, `to-vis`, `to-networkx` + `from-*`) | `Graph` | Pure Clojure maps ready for `jsonista`, `charred`, or `js/JSON` |
+| `jaal.io.graphml` | Round-trip (`serialize` / `parse`) | `Graph` | Pure `.cljc` GraphML 1.0 XML |
+| `jaal.io.tgf` | Round-trip (`serialize` / `parse`) | `Graph` | Trivial Graph Format |
+| `jaal.io.list` | Round-trip (edge & adjacency lists) | `Graph` | Compact tuple & map formats |
+| `jaal.io.matrix` | Round-trip (`to-matrix` / `from-matrix`, `serialize` / `parse`) | `Graph` | Dense 2D vector matrix & CSV/delimited text |
 
 ```clojure
 (require '[jaal.render.dot :as dot]

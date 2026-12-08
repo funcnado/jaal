@@ -46,6 +46,8 @@ Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.githu
 * [Pathfinding, Custom Weights, Flow & Matching](doc/pathfinding-and-flow.md)
 * [Centrality, Health, Communities & Approximation](doc/centrality-and-communities.md)
 * [Properties, Generators, Grids & Pure I/O](doc/properties-and-io.md)
+* [Cookbook & End-to-End Recipes](doc/cookbook.md)
+* [Portability & Performance](doc/portability-and-performance.md)
 
 ## Quick Start
 

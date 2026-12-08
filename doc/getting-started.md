@@ -100,3 +100,18 @@ When two nodes can share multiple distinct edges (flight routes, transit lines, 
 (multi/edge-count flights :nyc :lon) ;; => 2
 (multi/to-graph flights (fn [a b] (if (< (:price a) (:price b)) a b)))
 ```
+
+## API Conventions
+
+Jaal follows consistent conventions across all namespaces so results compose cleanly:
+
+* **Graph-first threading** — every graph operation takes `g` as its first argument for `->` pipelines.
+* **Standard return shapes**:
+  * Weighted paths: `{:nodes [v0 ... vk], :weight total}` (or `nil` when unreachable).
+  * Unweighted paths (`jaal.traversal/find-path`): `[v0 ... vk]` (or `nil` when unreachable).
+  * Community partitions: `{:assignments {node cid}, :communities {cid #{nodes}}, :num-communities k}`.
+  * Spanning trees (`jaal.mst`): `{:edges [{:from u :to v :weight w} ...], :total-weight sum, :algorithm kw}`.
+  * Max-flow (`jaal.flow`): `{:max-flow val, :residual-graph g-res, :source s, :sink t, :algorithm kw}`.
+* **`nil` vs `ex-info`** — expected domain outcomes ("no path", "not bipartite", "would create a cycle in `dag/add-edge`") return `nil`; invalid arguments or wrong graph kind (e.g., passing a directed graph to `mst/kruskal`) throw `ex-info`. Bang variants (`dag/add-edge!`, `dag/from-graph!`) throw on failure.
+* **Deterministic randomness** — every randomized routine (generators, mazes, Louvain/Leiden, Karger-Stein, Wilson's UST, approximation algorithms) accepts `{:seed <int>}` backed by a portable Mulberry32 PRNG, producing identical outputs across JVM Clojure, ClojureScript, and Babashka.
+* **Self-loops & undirected degrees** — undirected edges are stored symmetrically and counted once by `edge-count`; degree counts follow graph-theory convention (each undirected self-loop contributes 2).
