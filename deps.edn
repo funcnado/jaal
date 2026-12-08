@@ -7,9 +7,9 @@
   :format   {:deps      {dev.weavejester/cljfmt {:mvn/version "0.13.0"}}
              :main-opts ["-m" "cljfmt.main"]}
   :lint     {:extra-deps {clj-kondo/clj-kondo {:mvn/version "2026.12.01"}}
-             :main-opts  ["-m" "clj-kondo.main" "--lint" "src" "test"]}
+             :main-opts  ["-m" "clj-kondo.main" "--lint" "src" "test" "bench"]}
   :splint   {:extra-deps {io.github.noahtheduke/splint {:mvn/version "1.26.0"}}
-             :main-opts  ["-m" "noahtheduke.splint" "src" "test"]}
+             :main-opts  ["-m" "noahtheduke.splint" "src" "test" "bench"]}
   :test         {:extra-paths ["test"]
                  :extra-deps  {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
                                org.clojure/test.check {:mvn/version "1.1.1"}}

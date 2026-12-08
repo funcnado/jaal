@@ -6,7 +6,8 @@
 
    Filter by substring (case-insensitive):
      clojure -M:bench dijkstra louvain"
-  (:require [clojure.string :as str]
+  (:require [clojure.math :as math]
+            [clojure.string :as str]
             [criterium.core :as crit]
             [jaal.centrality :as cent]
             [jaal.community :as comm]
@@ -80,11 +81,11 @@
                               (some #(str/includes? lc %) filters)))))]
     (println)
     (println (format "%-34s | %10s | %10s" "Benchmark" "Mean" "Std Dev"))
-    (println (apply str (repeat 60 "-")))
+    (println (str/join (repeat 60 "-")))
     (doseq [[label f] benches]
       (let [res  (crit/quick-benchmark* f {:verbose false})
             mean (first (:mean res))
-            sd   (Math/sqrt (first (:variance res)))]
+            sd   (math/sqrt (first (:variance res)))]
         (println (format "%-34s | %10s | %10s"
                          label
                          (format-time mean)

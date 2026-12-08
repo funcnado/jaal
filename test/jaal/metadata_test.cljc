@@ -2,6 +2,7 @@
   #?(:clj
      (:require [clojure.string :as str]
                [clojure.test :refer [deftest is testing]]
+               [jaal.approximate]
                [jaal.community]
                [jaal.connectivity]
                [jaal.core]
@@ -10,11 +11,14 @@
                [jaal.mst]
                [jaal.multi]
                [jaal.pathfinding]
-               [jaal.property])))
+               [jaal.property]
+               [jaal.transform]
+               [jaal.traversal])))
 
 #?(:clj
    (def ^:private facade-namespaces
-     '[jaal.core
+     '[jaal.approximate
+       jaal.core
        jaal.connectivity
        jaal.mst
        jaal.flow
@@ -22,7 +26,9 @@
        jaal.dag
        jaal.multi
        jaal.pathfinding
-       jaal.community]))
+       jaal.community
+       jaal.transform
+       jaal.traversal]))
 
 #?(:clj
    (defn- generated-record-ctor?
