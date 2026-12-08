@@ -10,10 +10,20 @@
              :main-opts  ["-m" "clj-kondo.main" "--lint" "src" "test"]}
   :splint   {:extra-deps {io.github.noahtheduke/splint {:mvn/version "1.26.0"}}
              :main-opts  ["-m" "noahtheduke.splint" "src" "test"]}
-  :test     {:extra-paths ["test"]
-             :extra-deps  {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
-                           org.clojure/test.check {:mvn/version "1.1.1"}}
-             :main-opts   ["-m" "kaocha.runner"]}
+  :test         {:extra-paths ["test"]
+                 :extra-deps  {lambdaisland/kaocha    {:mvn/version "1.91.1392"}
+                               org.clojure/test.check {:mvn/version "1.1.1"}}
+                 :main-opts   ["-m" "kaocha.runner"]}
+  :cljs-compile {:extra-paths ["test"]
+                 :extra-deps  {org.clojure/clojurescript {:mvn/version "1.12.145"}}
+                 :main-opts   ["-m" "cljs.main"
+                               "-t" "node"
+                               "-d" "target/cljs-test"
+                               "-o" "target/cljs-test/main.js"
+                               "-c" "jaal.cljs-test-runner"]}
+  :bench        {:extra-paths ["bench"]
+                 :extra-deps  {criterium/criterium {:mvn/version "0.4.6"}}
+                 :main-opts   ["-m" "jaal.bench"]}
   :coverage {:extra-paths ["test"]
              :extra-deps  {cloverage/cloverage    {:mvn/version "1.2.4"}
                            org.clojure/test.check {:mvn/version "1.1.1"}}

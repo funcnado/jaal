@@ -128,6 +128,12 @@ clojure -M:test --focus :pbt
 # Run unit tests on Babashka
 bb test:unit
 
+# Compile & run unit tests on ClojureScript (requires Node.js)
+clojure -M:cljs-compile && node target/cljs-test/main.js
+
+# Run Criterium performance benchmarks (optionally pass filter substrings)
+clojure -M:bench
+
 # Check / fix formatting
 clojure -M:format check
 clojure -M:format fix
