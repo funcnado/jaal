@@ -116,24 +116,9 @@ Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.githu
 ;; => true
 ```
 
-## Module Overview
+## Algorithms
 
 See [ALGORITHMS.md](ALGORITHMS.md) for the full algorithm catalog, selection guides, and Big-O complexities across all 13 categories.
-
-| Category | Key Namespaces | Highlights |
-| :--- | :--- | :--- |
-| **Core Model & Structures** | `jaal.core`, `jaal.model`, `jaal.disjoint-set` | Dual-adjacency `Graph`, O(1) `transpose`, Union-Find Disjoint Set, internal Pairing Heap, HyperLogLog, deterministic Mulberry32 RNG |
-| **Transforms & Operations** | `jaal.transform` | Map/filter/merge, subgraph, contract, quotient, line graph, union/intersection/difference, Cartesian/tensor products, VF2 isomorphism |
-| **Traversal** | `jaal.traversal`, `jaal.traversal.*` | BFS, DFS, foldable traversal, topological sort (Kahn & lexicographical), implicit search |
-| **Pathfinding** | `jaal.pathfinding`, `jaal.pathfinding.*` | Dijkstra, A*, bidirectional, Bellman-Ford, Floyd-Warshall, Johnson, Yen's K-shortest, Suurballe, Brandes, LCA, Chinese Postman |
-| **Connectivity & MST** | `jaal.connectivity`, `jaal.mst` | Tarjan/Kosaraju SCCs, bridges, articulation points, K-core, Kruskal, Prim, Boruvka, Chu-Liu/Edmonds, HyperLogLog reachability |
-| **Flow, Cuts & Matching** | `jaal.flow`, `jaal.matching` | Edmonds-Karp, Dinic, Push-Relabel, Stoer-Wagner, Karger-Stein, Successive Shortest Path, Network Simplex, Hopcroft-Karp, Hungarian, Blossom, Gale-Shapley |
-| **Graph Properties** | `jaal.property`, `jaal.property.*` | Bipartite, Eulerian, Bron-Kerbosch cliques, DSATUR/exact coloring, treewidth, exact O(V) Left-Right planarity + Kuratowski witnesses, 128-bit WL hashing |
-| **DAG & MultiGraph** | `jaal.dag`, `jaal.multi` | Acyclicity-enforced `DAG` (critical path, transitive reduction/closure, LCA), parallel-edge `MultiGraph` |
-| **Centrality, Health & Approx** | `jaal.centrality`, `jaal.health`, `jaal.approximate` | PageRank, betweenness, closeness, harmonic, eigenvector, Katz, Alpha, diameter/assortativity, 2-approx vertex cover/TSP/max-cut |
-| **Community Detection** | `jaal.community`, `jaal.community.*` | Louvain, Leiden, Label Propagation, Walktrap, Infomap, Girvan-Newman, Clique Percolation, Fluid, Local (PPR), Modularity & NMI |
-| **Generators, Grids & Mazes** | `jaal.generator.*`, `jaal.grid` | Classic/Platonic/Petersen/Tutte, Erdős-Rényi, Barabási-Albert, Watts-Strogatz, SBM, R-MAT, 12 maze generators, 2D grid builder |
-| **Pure Rendering & I/O** | `jaal.render.*`, `jaal.io.*` | Graphviz DOT, Mermaid, ASCII/Unicode grids, EDN, JSON, GraphML, TGF, edge/adjacency lists, adjacency matrices |
 
 > **Note on 2D Layouts & SVG Rendering:** Spatial layout engines and visual rendering are intentionally kept out of core `jaal` for a future spin-off package (`jaal-viz`).
 
