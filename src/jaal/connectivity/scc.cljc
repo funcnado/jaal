@@ -3,7 +3,8 @@
 
    Both Tarjan's (single-pass) and Kosaraju's (two-pass using O(1) `transpose`)
    are implemented iteratively for O(V + E) time and stack safety on deep graphs."
-  (:require [jaal.model :as model]))
+  (:require [jaal.dag :as dag]
+            [jaal.model :as model]))
 
 (defn tarjan
   "Finds all strongly connected components of `g` using iterative Tarjan's
@@ -149,3 +150,38 @@
 (def ^{:arglists '([g])} strongly-connected-components
   "Alias for `tarjan`. Finds all strongly connected components of `g`."
   tarjan)
+
+(defn condensation
+  "Computes the SCC condensation DAG of graph `g`.
+
+   Collapses each strongly connected component into a single vertex `scc-id`
+   (0-based index matching `tarjan`) whose node data is `{:nodes scc-vec, :size n}`,
+   with a directed edge `su -> sv` whenever `g` has an edge between distinct SCCs.
+
+   Returns `{:dag <jaal.dag.DAG>, :node->scc {node-id scc-id ...}, :sccs [[...] ...]}`.
+   Time complexity: O(V + E). Space complexity: O(V + E)."
+  [g]
+  (let [sccs      (tarjan g)
+        node->scc (reduce-kv (fn [m scc-id members]
+                               (reduce (fn [m2 u] (assoc m2 u scc-id)) m members))
+                             {}
+                             sccs)
+        dag0      (reduce-kv (fn [d scc-id members]
+                               (model/add-node d scc-id {:nodes members
+                                                         :size  (count members)}))
+                             (model/directed)
+                             sccs)
+        dag-graph (reduce-kv (fn [d u nbrs]
+                               (let [su (get node->scc u)]
+                                 (reduce-kv (fn [d2 v _]
+                                              (let [sv (get node->scc v)]
+                                                (if (or (= su sv) (model/has-edge? d2 su sv))
+                                                  d2
+                                                  (model/add-edge d2 su sv 1))))
+                                            d
+                                            nbrs)))
+                             dag0
+                             (:out-edges g))]
+    {:dag       (dag/->DAG dag-graph)
+     :node->scc node->scc
+     :sccs      sccs}))

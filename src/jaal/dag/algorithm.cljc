@@ -79,19 +79,20 @@
 (defn- dag-dp
   "Single-source DP over topological slice `rel-nodes` starting from `from`.
    `better?` is `(fn [cand cur])` returning true when `cand` improves on `cur`."
-  [g rel-nodes from better?]
+  [g rel-nodes from zero add better?]
   (reduce (fn [[dists _preds :as st] u]
-            (if-let [du (get dists u)]
-              (reduce-kv (fn [[ds ps] v w]
-                           (let [cand (+ du w)
-                                 cur  (get ds v)]
-                             (if (or (nil? cur) (better? cand cur))
-                               [(assoc ds v cand) (assoc ps v u)]
-                               [ds ps])))
-                         st
-                         (get-in g [:out-edges u]))
-              st))
-          [{from 0} {}]
+            (let [du (get dists u ::none)]
+              (if (= ::none du)
+                st
+                (reduce-kv (fn [[ds ps] v w]
+                             (let [cand (add du w)
+                                   cur  (get ds v ::none)]
+                               (if (or (= ::none cur) (better? cand cur))
+                                 [(assoc ds v cand) (assoc ps v u)]
+                                 [ds ps])))
+                           st
+                           (get-in g [:out-edges u])))))
+          [{from zero} {}]
           rel-nodes))
 
 ;; =============================================================================
@@ -101,22 +102,31 @@
 (defn longest-path
   "Finds a maximum-weight path in weighted `dag` in O(V + E) time.
 
-   - 1-arity `(longest-path dag)`: finds the global critical path across all
-     nodes. Returns `{:nodes [...] :weight w}` (`{:nodes [] :weight 0}` if empty).
-   - 3-arity `(longest-path dag from to)`: finds the longest path from `from`
-     to `to`. Returns `{:nodes [...] :weight w}` or `nil` if unreachable."
+   `opts` (optional map): `:zero` (0), `:add` (+), `:compare` (`compare`).
+
+   - 1/2-arity `(longest-path dag)` / `(longest-path dag opts)`: finds the global
+     critical path across all nodes. Returns `{:nodes [...] :weight w}`
+     (`{:nodes [] :weight zero}` if empty).
+   - 3/4-arity `(longest-path dag from to)` / `(longest-path dag from to opts)`:
+     finds the longest path from `from` to `to`. Returns `{:nodes [...] :weight w}`
+     or `nil` if unreachable."
   ([dag]
+   (longest-path dag {}))
+  ([dag opts]
    (let [g      (unwrap dag)
+         zero   (get opts :zero 0)
+         add    (get opts :add +)
+         cmp    (get opts :compare compare)
          sorted (topological-sort dag)]
      (if (empty? sorted)
-       {:nodes [] :weight 0}
+       {:nodes [] :weight zero}
        (let [[dists preds]
              (reduce (fn [[ds ps] u]
-                       (let [du (get ds u 0)]
+                       (let [du (get ds u zero)]
                          (reduce-kv (fn [[d2 p2] v w]
-                                      (let [cand (+ du w)
-                                            cur  (get d2 v)]
-                                        (if (or (nil? cur) (> cand cur))
+                                      (let [cand (add du w)
+                                            cur  (get d2 v ::none)]
+                                        (if (or (= ::none cur) (pos? (cmp cand cur)))
                                           [(assoc d2 v cand) (assoc p2 v u)]
                                           [d2 p2])))
                                     [(assoc ds u du) ps]
@@ -125,47 +135,66 @@
                      sorted)
              [best-u best-w]
              (reduce-kv (fn [[bu bw :as best] u d]
-                          (if (or (nil? bu) (> d bw)) [u d] best))
-                        [nil nil]
+                          (if (or (= ::none bu) (pos? (cmp d bw))) [u d] best))
+                        [::none ::none]
                         dists)]
          {:nodes  (reconstruct-path best-u ::none preds)
           :weight best-w}))))
   ([dag from to]
+   (longest-path dag from to {}))
+  ([dag from to opts]
    (let [g (unwrap dag)]
      (when (and (model/has-node? g from) (model/has-node? g to))
-       (let [sorted (topological-sort dag)
+       (let [zero   (get opts :zero 0)
+             add    (get opts :add +)
+             cmp    (get opts :compare compare)
+             sorted (topological-sort dag)
              rel    (drop-while #(not= % from) sorted)]
          (when (seq rel)
-           (let [[dists preds] (dag-dp g rel from >)]
+           (let [[dists preds] (dag-dp g rel from zero add #(pos? (cmp %1 %2)))]
              (when (contains? dists to)
                {:nodes  (reconstruct-path to from preds)
                 :weight (get dists to)}))))))))
 
 (defn shortest-path
   "Finds the minimum-weight path from `from` to `to` in weighted `dag`
-   (supports negative edge weights) in O(V + E) time.
+   (supports negative edge weights and custom weight algebras) in O(V + E) time.
+
+   `opts` (optional map): `:zero` (0), `:add` (+), `:compare` (`compare`).
    Returns `{:nodes [...] :weight w}` or `nil` if unreachable."
-  [dag from to]
-  (let [g (unwrap dag)]
-    (when (and (model/has-node? g from) (model/has-node? g to))
-      (let [sorted (topological-sort dag)
-            rel    (drop-while #(not= % from) sorted)]
-        (when (seq rel)
-          (let [[dists preds] (dag-dp g rel from <)]
-            (when (contains? dists to)
-              {:nodes  (reconstruct-path to from preds)
-               :weight (get dists to)})))))))
+  ([dag from to]
+   (shortest-path dag from to {}))
+  ([dag from to opts]
+   (let [g (unwrap dag)]
+     (when (and (model/has-node? g from) (model/has-node? g to))
+       (let [zero   (get opts :zero 0)
+             add    (get opts :add +)
+             cmp    (get opts :compare compare)
+             sorted (topological-sort dag)
+             rel    (drop-while #(not= % from) sorted)]
+         (when (seq rel)
+           (let [[dists preds] (dag-dp g rel from zero add #(neg? (cmp %1 %2)))]
+             (when (contains? dists to)
+               {:nodes  (reconstruct-path to from preds)
+                :weight (get dists to)}))))))))
 
 (defn single-source-distances
   "Computes shortest distances from `from` to all reachable nodes in `dag`
-   (supports negative edge weights) in O(V + E) time.
+   (supports negative edge weights and custom weight algebras) in O(V + E) time.
+
+   `opts` (optional map): `:zero` (0), `:add` (+), `:compare` (`compare`).
    Returns `{node dist ...}`, or `{}` if `from` is not present."
-  [dag from]
-  (let [g (unwrap dag)]
-    (if-not (model/has-node? g from)
-      {}
-      (let [rel (drop-while #(not= % from) (topological-sort dag))]
-        (first (dag-dp g rel from <))))))
+  ([dag from]
+   (single-source-distances dag from {}))
+  ([dag from opts]
+   (let [g (unwrap dag)]
+     (if-not (model/has-node? g from)
+       {}
+       (let [zero (get opts :zero 0)
+             add  (get opts :add +)
+             cmp  (get opts :compare compare)
+             rel  (drop-while #(not= % from) (topological-sort dag))]
+         (first (dag-dp g rel from zero add #(neg? (cmp %1 %2)))))))))
 
 ;; =============================================================================
 ;; Structural Queries: Sources, Sinks, Ancestors, Descendants, Path Count, LCA

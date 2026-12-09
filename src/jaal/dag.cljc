@@ -8,7 +8,8 @@
   (:require [jaal.dag.algorithm :as alg]
             [jaal.internal.queue :as q]
             [jaal.model :as model]
-            [jaal.property.cyclicity :as cyc]))
+            [jaal.property.cyclicity :as cyc]
+            [jaal.transform :as tx]))
 
 (defrecord DAG [graph])
 
@@ -252,24 +253,32 @@
    Time complexity: O(V + E)."
   alg/topological-generations)
 
-(def ^{:arglists '([dag] [dag from to])} longest-path
+(def ^{:arglists '([dag] [dag opts] [dag from to] [dag from to opts])} longest-path
   "Finds a maximum-weight path in weighted `dag` in O(V + E) time.
 
-   - 1-arity `(longest-path dag)`: finds the global critical path across all
-     nodes. Returns `{:nodes [...] :weight w}` (`{:nodes [] :weight 0}` if empty).
-   - 3-arity `(longest-path dag from to)`: finds the longest path from `from`
-     to `to`. Returns `{:nodes [...] :weight w}` or `nil` if unreachable."
+   `opts` (optional map): `:zero` (0), `:add` (+), `:compare` (`compare`).
+
+   - 1/2-arity `(longest-path dag)` / `(longest-path dag opts)`: finds the global
+     critical path across all nodes. Returns `{:nodes [...] :weight w}`
+     (`{:nodes [] :weight zero}` if empty).
+   - 3/4-arity `(longest-path dag from to)` / `(longest-path dag from to opts)`:
+     finds the longest path from `from` to `to`. Returns `{:nodes [...] :weight w}`
+     or `nil` if unreachable."
   alg/longest-path)
 
-(def ^{:arglists '([dag from to])} shortest-path
+(def ^{:arglists '([dag from to] [dag from to opts])} shortest-path
   "Finds the minimum-weight path from `from` to `to` in weighted `dag`
-   (supports negative edge weights) in O(V + E) time.
+   (supports negative edge weights and custom weight algebras) in O(V + E) time.
+
+   `opts` (optional map): `:zero` (0), `:add` (+), `:compare` (`compare`).
    Returns `{:nodes [...] :weight w}` or `nil` if unreachable."
   alg/shortest-path)
 
-(def ^{:arglists '([dag from])} single-source-distances
+(def ^{:arglists '([dag from] [dag from opts])} single-source-distances
   "Computes shortest distances from `from` to all reachable nodes in `dag`
-   (supports negative edge weights) in O(V + E) time.
+   (supports negative edge weights and custom weight algebras) in O(V + E) time.
+
+   `opts` (optional map): `:zero` (0), `:add` (+), `:compare` (`compare`).
    Returns `{node dist ...}`, or `{}` if `from` is not present."
   alg/single-source-distances)
 
@@ -303,3 +312,21 @@
 
    Time complexity: O(V + E)."
   alg/lowest-common-ancestors)
+
+(defn transitive-closure
+  "Computes the transitive closure of `dag`, returning a new `DAG` containing an
+   edge `u -> v` whenever `v` is reachable from `u` via one or more edges.
+
+   Time complexity: O(V * (V + E))."
+  [dag]
+  (ensure-dag! dag)
+  (->DAG (tx/transitive-closure (:graph dag))))
+
+(defn transitive-reduction
+  "Computes the unique minimal transitive reduction of `dag`, returning a new
+   `DAG` with the fewest edges preserving exact reachability.
+
+   Time complexity: O(V * (V + E))."
+  [dag]
+  (ensure-dag! dag)
+  (->DAG (tx/transitive-reduction (:graph dag))))

@@ -1,7 +1,9 @@
 (ns jaal.connectivity-test
   (:require [clojure.test :refer [deftest is testing]]
             [jaal.connectivity :as conn]
-            [jaal.core :as jaal]))
+            [jaal.core :as jaal]
+            [jaal.dag :as dag]
+            [jaal.property :as prop]))
 
 ;; =============================================================================
 ;; Connected & Weakly Connected Components
@@ -135,3 +137,80 @@
   (testing "invalid direction throws"
     (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo) #"direction"
                           (conn/reachability-counts (jaal/directed) :sideways)))))
+
+;; =============================================================================
+;; SCC Condensation, Biconnected Components & Block-Cut Tree
+;; =============================================================================
+
+(deftest condensation-test
+  (testing "empty graph"
+    (let [{:keys [dag node->scc sccs]} (conn/condensation (jaal/directed))]
+      (is (dag/dag? dag))
+      (is (= 0 (dag/order dag)))
+      (is (= {} node->scc))
+      (is (= [] sccs))))
+
+  (testing "collapses cyclic SCCs into a DAG with cross-SCC edges"
+    (let [g (jaal/from-edges :directed [[1 2] [2 1] [2 3] [3 4] [4 3] [1 4]])
+          {:keys [dag node->scc sccs]} (conn/condensation g)
+          s12 (get node->scc 1)
+          s34 (get node->scc 3)]
+      (is (dag/dag? dag))
+      (is (= 2 (count sccs)))
+      (is (= 2 (dag/order dag)))
+      (is (= s12 (get node->scc 2)))
+      (is (= s34 (get node->scc 4)))
+      (is (not= s12 s34))
+      (is (true? (dag/has-edge? dag s12 s34)))
+      (is (= 1 (dag/edge-count dag)))
+      (is (= 2 (:size (dag/node-data dag s12))))
+      (is (= #{1 2} (set (:nodes (dag/node-data dag s12))))))))
+
+(deftest biconnected-components-and-block-cut-tree-test
+  (testing "empty, isolated, and self-loop-only graphs yield no blocks"
+    (is (= [] (conn/biconnected-components (jaal/undirected))))
+    (is (= [] (conn/biconnected-components (-> (jaal/undirected)
+                                               (jaal/add-node 1)
+                                               (jaal/add-edge 2 2 1))))))
+
+  (testing "path graph splits into single-edge blocks joined by cut vertices"
+    (let [p3     (jaal/from-edges :undirected [[1 2] [2 3]])
+          blocks (set (conn/biconnected-components p3))
+          bct    (conn/block-cut-tree p3)]
+      (is (= #{#{1 2} #{2 3}} blocks))
+      (is (= #{2} (:cut-vertices bct)))
+      (is (= 3 (jaal/order (:tree bct))))
+      (is (= 2 (jaal/edge-count (:tree bct))))
+      (is (true? (prop/tree? (:tree bct))))))
+
+  (testing "bowtie graph (two triangles sharing vertex 0)"
+    (let [bowtie (jaal/from-edges :undirected [[0 1] [1 2] [2 0]
+                                               [0 3] [3 4] [4 0]])
+          blocks (set (conn/biconnected-components bowtie))
+          {:keys [tree cut-vertices]} (conn/block-cut-tree bowtie)]
+      (is (= #{#{0 1 2} #{0 3 4}} blocks))
+      (is (= #{0} cut-vertices))
+      (is (= 3 (jaal/order tree)))
+      (is (= 2 (jaal/edge-count tree)))
+      (is (true? (prop/tree? tree)))
+      (is (true? (prop/bipartite? tree)))))
+
+  (testing "triangle attached via bridge has two blocks and one cut vertex"
+    (let [g   (jaal/from-edges :undirected [[0 1] [1 2] [2 3] [3 1]])
+          bct (conn/block-cut-tree g)]
+      (is (= #{#{0 1} #{1 2 3}} (set (:blocks bct))))
+      (is (= #{1} (:cut-vertices bct)))
+      (is (true? (prop/tree? (:tree bct))))))
+
+  (testing "disconnected graph produces a block-cut forest"
+    (let [g   (jaal/from-edges :undirected [[1 2] [2 3] [10 11] [11 12] [12 10]])
+          bct (conn/block-cut-tree g)]
+      (is (= #{#{1 2} #{2 3} #{10 11 12}} (set (:blocks bct))))
+      (is (= #{2} (:cut-vertices bct)))
+      (is (true? (prop/forest? (:tree bct))))))
+
+  (testing "directed graphs throw"
+    (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo) #"undirected"
+                          (conn/biconnected-components (jaal/directed))))
+    (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo) #"undirected"
+                          (conn/block-cut-tree (jaal/directed))))))

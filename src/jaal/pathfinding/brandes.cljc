@@ -36,24 +36,26 @@
                    [pq' ds' ss' ps']
                    (reduce-kv
                     (fn [[q-acc ds ss ps] w weight]
-                      (let [w-val (if (nil? weight) 1 weight)
-                            cand  (add dv w-val)
-                            old   (get ds w ::inf)]
-                        (cond
-                          (or (= ::inf old) (neg? (cmp cand old)))
-                          [(pq/push q-acc [cand w])
-                           (assoc ds w cand)
-                           (assoc ss w sigma-v)
-                           (assoc ps w [v])]
+                      (if (contains? settled' w)
+                        [q-acc ds ss ps]
+                        (let [w-val (if (nil? weight) 1 weight)
+                              cand  (add dv w-val)
+                              old   (get ds w ::inf)]
+                          (cond
+                            (or (= ::inf old) (neg? (cmp cand old)))
+                            [(pq/push q-acc [cand w])
+                             (assoc ds w cand)
+                             (assoc ss w sigma-v)
+                             (assoc ps w [v])]
 
-                          (zero? (cmp cand old))
-                          [q-acc
-                           ds
-                           (update ss w + sigma-v)
-                           (update ps w conj v)]
+                            (zero? (cmp cand old))
+                            [q-acc
+                             ds
+                             (update ss w + sigma-v)
+                             (update ps w conj v)]
 
-                          :else
-                          [q-acc ds ss ps])))
+                            :else
+                            [q-acc ds ss ps]))))
                     [rest-pq dists sigmas preds]
                     (get out v {}))]
                (recur pq' ds' ss' ps' (conj stack v) settled')))

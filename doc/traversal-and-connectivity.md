@@ -57,13 +57,24 @@ Implicit weighted search is also available via `jaal.pathfinding/implicit-dijkst
 (conn/tarjan scc-g)
 ;; => [[:d :c] [:b :a]]  (reverse topological order of condensation DAG)
 
-;; Bridges and articulation points on undirected graphs
+;; Collapse each SCC into a vertex of a jaal.dag/DAG
+(let [{:keys [dag node->scc]} (conn/condensation scc-g)]
+  [(jaal.dag/order dag) (jaal.dag/edge-count dag)])
+;; => [2 1]
+
+;; Bridges, articulation points, biconnected components & block-cut tree
 (def net
   (jaal/from-edges :undirected
                    [[:a :b] [:b :c] [:c :a] [:c :d] [:d :e] [:e :f] [:f :d]]))
 
 (conn/bridges-and-articulation-points net)
 ;; => {:bridges [[:c :d]], :articulation-points #{:c :d}}
+
+(set (conn/biconnected-components net))
+;; => #{#{:a :b :c} #{:c :d} #{:d :e :f}}
+
+(:cut-vertices (conn/block-cut-tree net))
+;; => #{:c :d}
 
 ;; K-core decomposition & degeneracy
 (conn/degeneracy net)          ;; => 2

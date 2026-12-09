@@ -246,3 +246,70 @@
     (is (nil? (pf/chinese-postman (jaal/from-edges :directed [[1 2 1] [2 1 1]]))))
     (is (nil? (pf/chinese-postman (jaal/undirected))))
     (is (nil? (pf/chinese-postman (jaal/from-edges :undirected [[1 2 1] [3 4 1]]))))))
+
+(deftest all-shortest-paths-test
+  (testing "diamond with two tied shortest paths and one longer path"
+    (let [g     (jaal/from-edges :directed [[:a :b 2] [:b :d 3]
+                                            [:a :c 1] [:c :d 4]
+                                            [:a :d 7]])
+          paths (pf/all-shortest-paths g :a :d)]
+      (is (= 2 (count paths)))
+      (is (= #{[:a :b :d] [:a :c :d]} (set (map :nodes paths))))
+      (is (every? #(= 5 (:weight %)) paths))))
+
+  (testing "3x3 grid has 6 shortest paths from corner to corner"
+    (let [edges (for [r (range 3)
+                      c (range 3)
+                      [dr dc] [[0 1] [1 0]]
+                      :let [nr (+ r dr) nc (+ c dc)]
+                      :when (and (< nr 3) (< nc 3))]
+                  [[r c] [nr nc] 1])
+          g     (jaal/from-edges :directed edges)
+          paths (pf/all-shortest-paths g [0 0] [2 2])]
+      (is (= 6 (count paths)))
+      (is (every? #(= 4 (:weight %)) paths))))
+
+  (testing "edge cases, :max-paths cap, zero-weight cycle safety, and custom semiring"
+    (let [g (jaal/from-edges :directed [[:a :b 2] [:b :d 3] [:a :c 1] [:c :d 4]])]
+      (is (= [{:nodes [:a] :weight 0}] (pf/all-shortest-paths g :a :a)))
+      (is (= [] (pf/all-shortest-paths g :d :a)))
+      (is (= [] (pf/all-shortest-paths g :missing :d)))
+      (is (= [] (pf/all-shortest-paths g :a :d {:max-paths 0})))
+      (is (= 1 (count (pf/all-shortest-paths g :a :d {:max-paths 1}))))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (pf/all-shortest-paths g :a :d {:max-paths -1}))))
+    ;; Zero-weight cycle must still terminate with loopless paths
+    (let [z (jaal/from-edges :directed [[:a :b 0] [:b :a 0] [:b :c 1]])]
+      (is (= [{:nodes [:a :b :c] :weight 1}] (pf/all-shortest-paths z :a :c))))
+    ;; Max-product semiring
+    (let [links (jaal/from-edges :directed [[:a :b 0.5] [:b :d 0.8]
+                                            [:a :c 0.8] [:c :d 0.5]
+                                            [:a :d 0.3]])
+          paths (pf/all-shortest-paths links :a :d {:zero 1.0 :add * :compare #(compare %2 %1)})]
+      (is (= #{[:a :b :d] [:a :c :d]} (set (map :nodes paths)))))))
+
+(deftest all-simple-paths-test
+  (testing "K4 has 5 simple paths between any two distinct vertices"
+    (let [k4 (jaal/from-edges :undirected [[0 1] [0 2] [0 3] [1 2] [1 3] [2 3]])]
+      (is (= #{[0 3]
+               [0 1 3] [0 2 3]
+               [0 1 2 3] [0 2 1 3]}
+             (set (pf/all-simple-paths k4 0 3))))
+      (is (= [] (pf/all-simple-paths k4 0 3 {:max-depth 0})))
+      (is (= [[0 3]] (pf/all-simple-paths k4 0 3 {:max-depth 1})))
+      (is (= #{[0 3] [0 1 3] [0 2 3]}
+             (set (pf/all-simple-paths k4 0 3 {:max-depth 2}))))
+      (is (= 2 (count (pf/all-simple-paths k4 0 3 {:max-paths 2}))))
+      (is (= [] (pf/all-simple-paths k4 0 3 {:max-paths 0})))))
+
+  (testing "trivial, unreachable, missing, and invalid option cases"
+    (let [g (jaal/from-edges :directed [[1 2] [2 1] [3 4]])]
+      (is (= [[1]] (pf/all-simple-paths g 1 1)))
+      (is (= [[1]] (pf/all-simple-paths g 1 1 {:max-depth 0})))
+      (is (= [[1 2]] (pf/all-simple-paths g 1 2)))
+      (is (= [] (pf/all-simple-paths g 1 4)))
+      (is (= [] (pf/all-simple-paths g 99 1)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (pf/all-simple-paths g 1 2 {:max-depth -1})))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (pf/all-simple-paths g 1 2 {:max-paths -1}))))))

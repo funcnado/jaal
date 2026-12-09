@@ -108,3 +108,51 @@
       (is (= #{:r} (dag/lowest-common-ancestors d :x :y)))
       (is (= #{:x} (dag/lowest-common-ancestors d :x :a)))
       (is (= #{} (dag/lowest-common-ancestors d :a :missing))))))
+
+(deftest dag-semiring-paths-test
+  (testing "lexicographic multi-criteria weights on shortest-path, longest-path, and distances"
+    (let [d    (dag/from-edges! [[:a :b {:ms 10 :hops 1}]
+                                 [:b :c {:ms 15 :hops 1}]
+                                 [:a :c {:ms 25 :hops 1}]
+                                 [:c :d {:ms 5 :hops 1}]])
+          opts {:zero    {:ms 0 :hops 0}
+                :add     (fn [x y] {:ms (+ (:ms x) (:ms y))
+                                    :hops (+ (:hops x) (:hops y))})
+                :compare (fn [x y] (compare [(:ms x) (:hops x)]
+                                            [(:ms y) (:hops y)]))}]
+      ;; Both :a->:c and :a->:b->:c have 25ms, so :a->:c wins on fewer hops (1 vs 2)
+      (is (= {:nodes [:a :c :d] :weight {:ms 30 :hops 2}}
+             (dag/shortest-path d :a :d opts)))
+      ;; Longest path prefers more hops on the 25ms tie
+      (is (= {:nodes [:a :b :c :d] :weight {:ms 30 :hops 3}}
+             (dag/longest-path d :a :d opts)))
+      (is (= {:nodes [:a :b :c :d] :weight {:ms 30 :hops 3}}
+             (dag/longest-path d opts)))
+      (is (= {:ms 25 :hops 1}
+             (get (dag/single-source-distances d :a opts) :c)))))
+
+  (testing "max-product reliability semiring and empty DAG with custom :zero"
+    (let [d    (dag/from-edges! [[:a :b 0.9] [:b :c 0.9] [:a :c 0.75]])
+          opts {:zero 1.0 :add * :compare #(compare %2 %1)}]
+      (is (= [:a :b :c] (:nodes (dag/shortest-path d :a :c opts))))
+      (is (< (abs (- 0.81 (:weight (dag/shortest-path d :a :c opts)))) 1e-9))
+      (is (= {:nodes [] :weight {:ms 0}}
+             (dag/longest-path (dag/new-dag) {:zero {:ms 0}}))))))
+
+(deftest dag-transitive-closure-and-reduction-test
+  (testing "transitive-closure and transitive-reduction preserve DAG type and reachability"
+    (let [d   (dag/from-edges! [[:a :b] [:b :c] [:c :d] [:a :c] [:a :d]])
+          tr  (dag/transitive-reduction d)
+          tc  (dag/transitive-closure d)]
+      (is (dag/dag? tr))
+      (is (dag/dag? tc))
+      ;; Reduction removes redundant shortcuts :a->:c and :a->:d
+      (is (= 3 (dag/edge-count tr)))
+      (is (false? (dag/has-edge? tr :a :c)))
+      (is (false? (dag/has-edge? tr :a :d)))
+      ;; Closure adds :b->:d
+      (is (= 6 (dag/edge-count tc)))
+      (is (true? (dag/has-edge? tc :b :d)))
+      ;; Reachability is identical across d, tr, and tc
+      (doseq [u (dag/nodes d)]
+        (is (= (dag/descendants d u) (dag/descendants tr u) (dag/descendants tc u)))))))

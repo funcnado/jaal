@@ -11,7 +11,7 @@ All pathfinding algorithms are re-exported from `jaal.pathfinding`:
 | Heuristic search | `a-star` | Admissible heuristic `(fn [u target])` |
 | Negative weights / cycle check | `bellman-ford`, `negative-cycle?` | Detects negative cycles |
 | All-pairs shortest paths | `floyd-warshall`, `johnson`, `distance-matrix` | Dense vs sparse all-pairs |
-| Multiple / diverse routes | `k-shortest-paths` (Yen), `suurballe` | K loopless or edge-disjoint paths |
+| Multiple / diverse routes | `k-shortest-paths` (Yen), `all-shortest-paths`, `all-simple-paths`, `suurballe` | K-shortest, all tied shortest, bounded simple, or edge-disjoint paths |
 | Bottleneck capacity | `widest-path` | Max-min edge capacity path |
 | Trees | `lca-preprocess`, `lca`, `tree-distance` | O(log V) binary lifting |
 | Eulerian tour with minimum duplication | `chinese-postman` | Undirected weighted postman tour |
@@ -30,6 +30,9 @@ All pathfinding algorithms are re-exported from `jaal.pathfinding`:
 (pf/k-shortest-paths road :a :d 2)
 ;; => [{:nodes [:a :c :b :d], :weight 8}
 ;;     {:nodes [:a :b :d], :weight 9}]
+
+(pf/all-simple-paths road :a :d {:max-depth 3})
+;; => [[:a :b :d] [:a :c :b :d] [:a :c :d]]
 ```
 
 ## Custom Weight Algebras (Semiring Options)

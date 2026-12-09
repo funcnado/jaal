@@ -38,6 +38,7 @@ Complete catalog of algorithms, data structures, generators, and pure I/O utilit
 | Directed Acyclic Graph (supports negative weights) | `jaal.dag/shortest-path`, `jaal.dag/longest-path` |
 | All-pairs shortest paths (dense / sparse) | `jaal.pathfinding/floyd-warshall` (dense) · `jaal.pathfinding/johnson` (sparse) |
 | Top-$k$ alternative loopless paths | `jaal.pathfinding/k-shortest-paths` (Yen's) |
+| All tied shortest paths / bounded simple paths | `jaal.pathfinding/all-shortest-paths` · `jaal.pathfinding/all-simple-paths` |
 | Two edge-disjoint minimum-cost paths | `jaal.pathfinding/suurballe` |
 | Maximum bottleneck / bandwidth path | `jaal.pathfinding/widest-path` |
 | Infinite or lazily generated state space | `jaal.pathfinding/implicit-dijkstra`, `implicit-a-star`, `implicit-bellman-ford` |
@@ -118,6 +119,8 @@ Complete catalog of algorithms, data structures, generators, and pure I/O utilit
 | **Distance Matrix (POI)** | `jaal.pathfinding/distance-matrix` | Auto-selected | $O(V^2)$ | Pairwise distances for all nodes or a POI subset (auto-picks Dijkstra vs Floyd-Warshall) |
 | **Widest Path (Max Bottleneck)** | `jaal.pathfinding/widest-path` | $O((V + E) \log V)$ | $O(V)$ | Maximizes minimum edge capacity along a path |
 | **Yen's $K$-Shortest Paths** | `jaal.pathfinding/k-shortest-paths` | $O(k \cdot V(E + V \log V))$ | $O(k V)$ | Top-$k$ shortest loopless paths between two nodes |
+| **All Shortest Paths** | `jaal.pathfinding/all-shortest-paths` | $O((V + E) \log V + P \cdot V)$ | $O(P \cdot V)$ | Enumerates all tied shortest paths via Brandes DAG (optional `:max-paths` and semiring `:opts`) |
+| **All Simple Paths** | `jaal.pathfinding/all-simple-paths` | Output-sensitive | $O(V)$ stack | Iterative DFS enumerating loopless paths with optional `:max-depth` and `:max-paths` |
 | **Suurballe's Algorithm** | `jaal.pathfinding/suurballe` | $O((V + E) \log V)$ | $O(V)$ | Two edge-disjoint paths of minimum total weight |
 | **Brandes SSSP Discovery** | `jaal.pathfinding/brandes-discovery` | $O(V E)$ / $O((V + E) \log V)$ | $O(V + E)$ | Shortest-path DAG & path-count discovery used for Brandes centrality |
 | **Tree LCA & Distance** | `jaal.pathfinding/lca-preprocess`, `lca`, `tree-distance` | $O(V \log V)$ prep, $O(\log V)$ query | $O(V \log V)$ | Binary-lifting lowest common ancestor & distance queries on trees |
@@ -134,7 +137,9 @@ Complete catalog of algorithms, data structures, generators, and pure I/O utilit
 | **Weakly Connected Components** | `jaal.connectivity/weakly-connected-components` | $O(V + E)$ | $O(V)$ | Components of directed graphs ignoring edge direction |
 | **Tarjan's SCC** | `jaal.connectivity/tarjan`, `strongly-connected-components` | $O(V + E)$ | $O(V)$ | Single-pass iterative strongly connected components |
 | **Kosaraju's SCC** | `jaal.connectivity/kosaraju` | $O(V + E)$ | $O(V)$ | Two-pass iterative SCC leveraging $O(1)$ `transpose` |
+| **SCC Condensation DAG** | `jaal.connectivity/condensation` | $O(V + E)$ | $O(V + E)$ | Collapses each SCC into a vertex of a `jaal.dag/DAG` (`{:dag :node->scc :sccs}`) |
 | **Bridges & Articulation Points** | `jaal.connectivity/bridges`, `articulation-points`, `bridges-and-articulation-points` | $O(V + E)$ | $O(V)$ | Tarjan's cut-edge and cut-vertex detection |
+| **Biconnected Components & Block-Cut Tree** | `jaal.connectivity/biconnected-components`, `block-cut-tree` | $O(V + E)$ | $O(V + E)$ | Maximal 2-vertex-connected blocks and bipartite block-cut forest |
 | **$K$-Core & Shell Decomposition** | `jaal.connectivity/k-core`, `core-numbers`, `degeneracy`, `shell-decomposition` | $O(V + E)$ | $O(V)$ | Linear-time Batagelj-Zaveršnik core numbers, degeneracy, and $k$-shell extraction |
 | **Exact Reachability Counts** | `jaal.connectivity/reachability-counts` | $O(V(V + E))$ | $O(V^2)$ | Exact ancestor/descendant counts via SCC condensation + DAG DP |
 | **Approximate Reachability (HLL)** | `jaal.connectivity/reachability-counts-estimate` | $O(V + E)$ | $O(V)$ | HyperLogLog sketch-based ancestor/descendant cardinality estimation |
@@ -220,7 +225,8 @@ All exposed via `jaal.property`:
 | Algorithm | Function | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **Topological Sort & Generations** | `topological-sort`, `topological-generations` | $O(V + E)$ | $O(V)$ | Total ordering and parallel dependency layers |
-| **Longest (Critical) & Shortest Path** | `longest-path`, `shortest-path`, `single-source-distances` | $O(V + E)$ | $O(V)$ | Linear-time DP over topological order (supports negative weights) |
+| **Longest (Critical) & Shortest Path** | `longest-path`, `shortest-path`, `single-source-distances` | $O(V + E)$ | $O(V)$ | Linear-time DP over topological order (negative weights & semiring `:opts`) |
+| **DAG Transitive Ops** | `transitive-closure`, `transitive-reduction` | $O(V(V + E))$ | $O(V^2)$ | Reachability closure and minimal equivalent `DAG` |
 | **DAG Queries** | `sources`, `sinks`, `ancestors`, `descendants`, `path-count`, `lowest-common-ancestors` | $O(V + E)$ | $O(V)$ | Structural reachability, path counting, and DAG LCA |
 
 ### MultiGraphs (`jaal.multi`)

@@ -10,6 +10,7 @@
                :cljs [clojure.test.check.properties :as prop :include-macros true])
             [jaal.core :as jaal]
             [jaal.dag :as dag]
+            [jaal.pathfinding :as pf]
             [jaal.pathfinding.impl.bellman-ford :as bf]
             [jaal.pbt.generators :as g]
             [jaal.property.cyclicity :as cyc]
@@ -143,3 +144,28 @@
                     v (range n)]
                 (= (dag/path-count d u v)
                    (brute-force-path-count g u v)))))))
+
+(defspec dag-semiring-paths-agree-with-dijkstra-and-transitive-ops-preserve-reachability 80
+  (prop/for-all [d (gen-weighted-dag 7 (gen/choose 1 15))]
+    (let [g     (dag/to-graph d)
+          n     (dag/order d)
+          src   0
+          dst   (dec n)
+          mg    (tx/map-edges g (fn [w] {:w w :hops 1}))
+          md    (dag/from-graph! mg)
+          opts  {:zero    {:w 0 :hops 0}
+                 :add     (fn [a b] {:w (+ (:w a) (:w b)) :hops (+ (:hops a) (:hops b))})
+                 :compare (fn [a b] (compare [(:w a) (:hops a)] [(:w b) (:hops b)]))}
+          d-sp  (dag/shortest-path md src dst opts)
+          g-sp  (pf/dijkstra mg src dst opts)
+          tr    (dag/transitive-reduction d)
+          tc    (dag/transitive-closure d)]
+      (and (= (:weight d-sp) (:weight g-sp))
+           (dag/dag? tr)
+           (dag/dag? tc)
+           (<= (dag/edge-count tr) (dag/edge-count d) (dag/edge-count tc))
+           (every? (fn [u]
+                     (= (dag/descendants d u)
+                        (dag/descendants tr u)
+                        (dag/descendants tc u)))
+                   (dag/nodes d))))))

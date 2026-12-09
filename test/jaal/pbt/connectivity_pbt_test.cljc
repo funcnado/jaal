@@ -8,7 +8,10 @@
                :cljs [clojure.test.check.properties :as prop :include-macros true])
             [jaal.connectivity :as conn]
             [jaal.core :as jaal]
+            [jaal.dag :as dag]
             [jaal.pbt.generators :as g]
+            [jaal.property :as prop-alg]
+            [jaal.transform :as tx]
             [jaal.traversal :as t]))
 
 (def ^:private gen-small-undirected
@@ -125,3 +128,61 @@
            (every? (fn [u]
                      (= (get anc-counts u) (dec (count (t/bfs gt u)))))
                    (jaal/nodes gr))))))
+
+;; =============================================================================
+;; Condensation, Biconnected Components & Block-Cut Tree Properties
+;; =============================================================================
+
+(defspec condensation-is-acyclic-dag-matching-sccs-and-cross-edges 100
+  (prop/for-all [gr gen-small-directed]
+    (let [{:keys [dag node->scc sccs]} (conn/condensation gr)
+          c-graph (dag/to-graph dag)]
+      (and (dag/dag? dag)
+           (prop-alg/acyclic? c-graph)
+           (= (count sccs) (dag/order dag))
+           (= (set (jaal/nodes gr)) (set (keys node->scc)))
+           ;; Every cross-SCC edge in gr exists in the condensation DAG
+           (every? (fn [[u nbrs]]
+                     (let [su (get node->scc u)]
+                       (every? (fn [v]
+                                 (let [sv (get node->scc v)]
+                                   (or (= su sv) (dag/has-edge? dag su sv))))
+                               (keys nbrs))))
+                   (:out-edges gr))
+           ;; Every edge in the condensation DAG is witnessed by at least one edge in gr
+           (every? (fn [[su nbrs]]
+                     (let [u-nodes (:nodes (dag/node-data dag su))]
+                       (every? (fn [sv]
+                                 (let [v-set (set (:nodes (dag/node-data dag sv)))]
+                                   (some (fn [u]
+                                           (some #(contains? v-set %) (jaal/successor-ids gr u)))
+                                         u-nodes)))
+                               (keys nbrs))))
+                   (:out-edges c-graph))))))
+
+(defspec biconnected-components-partition-simple-edges-and-block-cut-tree-is-bipartite-forest 100
+  (prop/for-all [gr gen-small-undirected]
+    (let [blocks       (conn/biconnected-components gr)
+          {:keys [tree cut-vertices]} (conn/block-cut-tree gr)
+          simple-edges (set (for [[u nbrs] (:out-edges gr)
+                                  [v _]    nbrs
+                                  :when    (not= u v)]
+                              (hash-set u v)))]
+      (and
+       ;; Cut vertices equal articulation points
+       (= cut-vertices (conn/articulation-points gr))
+       ;; Block-cut graph is an acyclic bipartite forest
+       (prop-alg/forest? tree)
+       (prop-alg/bipartite? tree)
+       ;; Every simple edge lies in exactly one biconnected component
+       (every? (fn [e]
+                 (let [[u v] (vec e)]
+                   (= 1 (count (filter #(and (contains? % u) (contains? % v)) blocks)))))
+               simple-edges)
+       ;; Each block's induced subgraph is connected and has no articulation points
+       (every? (fn [b]
+                 (let [sub (tx/subgraph gr b)]
+                   (and (>= (count b) 2)
+                        (conn/connected? sub)
+                        (empty? (conn/articulation-points sub)))))
+               blocks)))))

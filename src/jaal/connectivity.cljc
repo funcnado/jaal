@@ -1,8 +1,9 @@
 (ns jaal.connectivity
   "Connectivity and component algorithms:
    - `connected-components` & `weakly-connected-components`
-   - `strongly-connected-components` (`tarjan` & `kosaraju`)
-   - `bridges`, `articulation-points` & `bridges-and-articulation-points`
+   - `strongly-connected-components` (`tarjan`, `kosaraju` & `condensation`)
+   - `bridges`, `articulation-points`, `bridges-and-articulation-points`,
+     `biconnected-components` & `block-cut-tree`
    - `k-core`, `core-numbers`, `degeneracy`, `shell-decomposition`
    - `reachability-counts` & `reachability-counts-estimate`"
   (:require [jaal.connectivity.analysis :as analysis]
@@ -81,6 +82,17 @@
    Time complexity: O(V + E). Space complexity: O(V)."
   scc/kosaraju)
 
+(def ^{:arglists '([g])} condensation
+  "Computes the SCC condensation DAG of graph `g`.
+
+   Collapses each strongly connected component into a single vertex `scc-id`
+   (0-based index matching `tarjan`) whose node data is `{:nodes scc-vec, :size n}`,
+   with a directed edge `su -> sv` whenever `g` has an edge between distinct SCCs.
+
+   Returns `{:dag <jaal.dag.DAG>, :node->scc {node-id scc-id ...}, :sccs [[...] ...]}`.
+   Time complexity: O(V + E). Space complexity: O(V + E)."
+  scc/condensation)
+
 (def ^{:arglists '([g])} bridges-and-articulation-points
   "Finds all bridges (cut edges) and articulation points (cut vertices) in
    undirected graph `g` using iterative Tarjan DFS.
@@ -98,6 +110,25 @@
 (def ^{:arglists '([g])} articulation-points
   "Returns a set of articulation points (cut vertices) in undirected graph `g`."
   analysis/articulation-points)
+
+(def ^{:arglists '([g])} biconnected-components
+  "Finds all maximal biconnected components (blocks) of undirected graph `g`
+   using iterative Tarjan edge-stack DFS.
+
+   Returns a vector of vertex sets `[#{...} ...]`. Self-loops and isolated
+   vertices (with no incident non-loop edges) are excluded. Throws if `g` is
+   directed. Time complexity: O(V + E)."
+  analysis/biconnected-components)
+
+(def ^{:arglists '([g])} block-cut-tree
+  "Constructs the block-cut tree (forest for disconnected graphs) of undirected
+   graph `g`.
+
+   Returns `{:tree <Graph>, :blocks [#{...} ...], :cut-vertices #{...}}` where
+   `:tree` connects `[:cut v]` articulation-point nodes to every `[:block i]`
+   biconnected-component node containing `v`. Throws if `g` is directed.
+   Time complexity: O(V + E)."
+  analysis/block-cut-tree)
 
 (def ^{:arglists '([g k])} k-core
   "Extracts the `k`-core induced subgraph of undirected graph `g`: the maximal

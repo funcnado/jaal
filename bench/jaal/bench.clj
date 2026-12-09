@@ -13,6 +13,7 @@
             [jaal.community :as comm]
             [jaal.connectivity :as conn]
             [jaal.core :as jaal]
+            [jaal.dag :as dag]
             [jaal.flow :as flow]
             [jaal.generator.classic :as classic]
             [jaal.generator.maze :as maze]
@@ -54,12 +55,32 @@
         flow-net     (build-layered-flow-net 10 20)
         sbm-300      (rng-gen/sbm 300 4 0.15 0.01 {:seed 42})
         grid-10x10   (classic/grid-2d 10 10)
+        grid-6x6-dir (jaal/from-edges
+                      :directed
+                      (for [r (range 6)
+                            c (range 6)
+                            [dr dc] [[0 1] [1 0]]
+                            :let [nr (+ r dr) nc (+ c dc)]
+                            :when (and (< nr 6) (< nc 6))]
+                        [[r c] [nr nc] 1]))
+        dag-1k       (dag/from-edges!
+                      (for [u (range 1000)
+                            d [1 3 7 19]
+                            :let [v (+ u d)]
+                            :when (< v 1000)]
+                        [u v (inc (mod (+ u v) 17))]))
         nonplanar    (jaal/add-edges grid-10x10 [[0 55 1] [5 90 1] [10 88 1] [20 77 1] [33 66 1]])]
     [["from-edges (5k V, 20k E)"       #(jaal/from-edges :directed edges-5k)]
      ["bfs (2k V, 10k E)"              #(trav/bfs er-dir-2k 0)]
      ["dfs (2k V, 10k E)"              #(trav/dfs er-dir-2k 0)]
      ["dijkstra (2k V, 10k E)"         #(pf/dijkstra er-dir-2k 0 1999)]
+     ["all-shortest-paths (6x6 grid)"  #(pf/all-shortest-paths grid-6x6-dir [0 0] [5 5])]
+     ["all-simple-paths (depth<=5)"    #(pf/all-simple-paths grid-6x6-dir [0 0] [2 3] {:max-depth 5})]
      ["tarjan-scc (2k V, 10k E)"       #(conn/tarjan er-dir-2k)]
+     ["condensation (2k V, 10k E)"     #(conn/condensation er-dir-2k)]
+     ["biconnected-comps (1k V, 8k E)" #(conn/biconnected-components er-undir-1k)]
+     ["block-cut-tree (1k V, 8k E)"    #(conn/block-cut-tree er-undir-1k)]
+     ["dag-longest-path (1k V, ~4k E)" #(dag/longest-path dag-1k)]
      ["kruskal-mst (1k V, 8k E)"       #(mst/kruskal er-undir-1k)]
      ["prim-mst (1k V, 8k E)"          #(mst/prim er-undir-1k)]
      ["dinic-max-flow (202 V, ~600 E)" #(flow/dinic flow-net :s :t)]

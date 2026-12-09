@@ -2,6 +2,7 @@
   "Unified entry point for shortest-path, all-pairs, k-shortest, disjoint-path,
    LCA, Brandes, and Chinese Postman algorithms."
   (:require [jaal.pathfinding.impl.a-star :as a-star]
+            [jaal.model :as model]
             [jaal.pathfinding.all-pairs :as all-pairs]
             [jaal.pathfinding.impl.bellman-ford :as bf]
             [jaal.pathfinding.bidirectional :as bidir]
@@ -178,6 +179,123 @@
    Returns a vector of path maps `[{:nodes [...], :weight w} ...]` ordered by
    non-decreasing weight (empty vector if unreachable)."
   yen/k-shortest-paths)
+
+(defn all-shortest-paths
+  "Finds all shortest simple paths from `from` to `to` in `g` (non-negative
+   edge weights) using Brandes shortest-path DAG discovery.
+
+   `opts` (optional map):
+   - `:zero`      — weight identity (default `0`)
+   - `:add`       — weight addition (default `+`)
+   - `:compare`   — 3-way weight comparator (default `compare`)
+   - `:max-paths` — optional maximum number of paths to return (default unlimited)
+
+   Returns a vector of path maps `[{:nodes [...], :weight total} ...]` (empty
+   vector if unreachable)."
+  ([g from to]
+   (all-shortest-paths g from to {}))
+  ([g from to opts]
+   (let [max-paths (:max-paths opts)]
+     (when (and (some? max-paths) (not (and (integer? max-paths) (>= max-paths 0))))
+       (throw (ex-info "max-paths must be a non-negative integer"
+                       {:max-paths max-paths})))
+     (cond
+       (or (and (some? max-paths) (zero? max-paths))
+           (not (model/has-node? g from))
+           (not (model/has-node? g to)))
+       []
+
+       (= from to)
+       [(path/make-path [from] (get opts :zero 0))]
+
+       :else
+       (let [{:keys [predecessors distances]} (brandes/discovery g from opts)]
+         (if-not (contains? distances to)
+           []
+           (let [total-w (get distances to)]
+             (loop [stk (list [to (list to) #{to}])
+                    acc (transient [])
+                    cnt 0]
+               (if-let [[curr rev-path on-path] (first stk)]
+                 (let [rest-stk (rest stk)]
+                   (if (= curr from)
+                     (let [acc' (conj! acc (path/make-path (vec rev-path) total-w))
+                           cnt' (inc cnt)]
+                       (if (and (some? max-paths) (>= cnt' max-paths))
+                         (persistent! acc')
+                         (recur rest-stk acc' cnt')))
+                     (let [preds (get predecessors curr [])
+                           stk'  (reduce (fn [s p]
+                                           (if (contains? on-path p)
+                                             s
+                                             (conj s [p (conj rev-path p) (conj on-path p)])))
+                                         rest-stk
+                                         (rseq preds))]
+                       (recur stk' acc cnt))))
+                 (persistent! acc))))))))))
+
+(defn all-simple-paths
+  "Finds all simple (loopless) paths from `from` to `to` in `g` via iterative DFS.
+
+   `opts` (optional map):
+   - `:max-depth` — optional maximum number of edges per path (default unlimited)
+   - `:max-paths` — optional maximum number of paths to return (default unlimited)
+
+   Returns a vector of node-ID vectors `[[from ... to] ...]` (empty vector if
+   unreachable)."
+  ([g from to]
+   (all-simple-paths g from to {}))
+  ([g from to opts]
+   (let [max-depth (:max-depth opts)
+         max-paths (:max-paths opts)]
+     (when (and (some? max-depth) (not (and (integer? max-depth) (>= max-depth 0))))
+       (throw (ex-info "max-depth must be a non-negative integer"
+                       {:max-depth max-depth})))
+     (when (and (some? max-paths) (not (and (integer? max-paths) (>= max-paths 0))))
+       (throw (ex-info "max-paths must be a non-negative integer"
+                       {:max-paths max-paths})))
+     (cond
+       (or (and (some? max-paths) (zero? max-paths))
+           (not (model/has-node? g from))
+           (not (model/has-node? g to)))
+       []
+
+       (= from to)
+       [[from]]
+
+       (and (some? max-depth) (zero? max-depth))
+       []
+
+       :else
+       (let [out (:out-edges g)]
+         (loop [stk (list [[from] #{from} (seq (keys (get out from)))])
+                acc (transient [])
+                cnt 0]
+           (if-let [[p on-path nbrs] (first stk)]
+             (let [rest-stk (rest stk)]
+               (if-let [v (first nbrs)]
+                 (let [stk1 (if-let [more (next nbrs)]
+                              (conj rest-stk [p on-path more])
+                              rest-stk)]
+                   (cond
+                     (contains? on-path v)
+                     (recur stk1 acc cnt)
+
+                     (= v to)
+                     (let [acc' (conj! acc (conj p to))
+                           cnt' (inc cnt)]
+                       (if (and (some? max-paths) (>= cnt' max-paths))
+                         (persistent! acc')
+                         (recur stk1 acc' cnt')))
+
+                     (or (nil? max-depth) (< (count p) max-depth))
+                     (recur (conj stk1 [(conj p v) (conj on-path v) (seq (keys (get out v)))])
+                            acc cnt)
+
+                     :else
+                     (recur stk1 acc cnt)))
+                 (recur rest-stk acc cnt)))
+             (persistent! acc))))))))
 
 (def ^{:arglists '([g from to] [g from to opts])} suurballe
   "Finds two edge-disjoint paths of minimum total weight from `from` to `to`

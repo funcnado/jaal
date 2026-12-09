@@ -8,6 +8,7 @@
      standard error) with O(V) fixed-sketch space."
   (:require [clojure.set :as set]
             [jaal.connectivity.scc :as scc]
+            [jaal.dag :as dag]
             [jaal.internal.hll :as hll]
             [jaal.model :as model]
             [jaal.traversal.sort :as tsort]))
@@ -25,31 +26,10 @@
     #(keys (get adj %))))
 
 (defn- build-condensation
-  "Builds the SCC condensation DAG of `g`, returning `{:dag dag, :node->scc map}`
-   where each condensation node has data `{:nodes scc-vec, :size n}`."
+  "Builds the SCC condensation graph of `g`, returning `{:dag graph, :node->scc map}`."
   [g]
-  (let [sccs      (scc/tarjan g)
-        node->scc (reduce-kv (fn [m scc-id members]
-                               (reduce (fn [m2 u] (assoc m2 u scc-id)) m members))
-                             {}
-                             sccs)
-        dag0      (reduce-kv (fn [d scc-id members]
-                               (model/add-node d scc-id {:nodes members
-                                                         :size  (count members)}))
-                             (model/directed)
-                             sccs)
-        dag       (reduce-kv (fn [d u nbrs]
-                               (let [su (get node->scc u)]
-                                 (reduce-kv (fn [d2 v _]
-                                              (let [sv (get node->scc v)]
-                                                (if (or (= su sv) (model/has-edge? d2 su sv))
-                                                  d2
-                                                  (model/add-edge d2 su sv 1))))
-                                            d
-                                            nbrs)))
-                             dag0
-                             (:out-edges g))]
-    {:dag dag :node->scc node->scc}))
+  (let [{:keys [dag node->scc]} (scc/condensation g)]
+    {:dag (dag/to-graph dag) :node->scc node->scc}))
 
 (defn- solve-acyclic-exact
   [g sorted direction]

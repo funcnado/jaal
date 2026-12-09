@@ -53,7 +53,7 @@ Use `(jaal/undirected)` for undirected graphs — adding an edge `[u v w]` autom
 ;; Contract :auth into :api, keeping minimum parallel edge weight
 (tx/contract g :api :auth min)
 
-;; Graph isomorphism (VF2)
+;; Structural graph isomorphism
 (tx/isomorphic? g (tx/relabel-nodes g {:api 1 :auth 2 :db 3}))
 ;; => true
 ```

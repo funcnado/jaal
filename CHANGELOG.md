@@ -6,6 +6,10 @@ All notable changes to Jaal will be documented in this file.
 
 ### Added
 - Re-exported `implicit-dijkstra`, `implicit-a-star`, and `implicit-bellman-ford` on the `jaal.pathfinding` facade.
+- **Connectivity (`jaal.connectivity`)**: Added `condensation` (SCC condensation `DAG`), `biconnected-components` (iterative Tarjan edge-stack DFS), and `block-cut-tree` (bipartite block-cut forest).
+- **Pathfinding (`jaal.pathfinding`)**: Added `all-shortest-paths` (Brandes shortest-path DAG enumeration with `:max-paths` and semiring `:opts`) and `all-simple-paths` (iterative DFS with `:max-depth` and `:max-paths` bounds).
+- **DAG Parity (`jaal.dag`)**: Added semiring options (`:zero`, `:add`, `:compare`) to `longest-path`, `shortest-path`, and `single-source-distances`, plus `DAG`-returning `transitive-closure` and `transitive-reduction`.
+- **Documentation**: Replaced `ROADMAP.md` with [ALGORITHMS.md](ALGORITHMS.md), added a dedicated `doc/dag-and-multigraph.md` guide, expanded semiring documentation in `doc/pathfinding-and-flow.md`, and linked differential oracle tests (`funcnado/jaal-oracle`).
 
 ### Changed & Performance
 - **Linear-time Planarity** (`jaal.property.planarity`): Replaced O(V^2) DMP face-splitting with Brandes' iterative O(V) Left-Right planarity testing and combinatorial embedding algorithm (~178× faster on 10×10 grids, stack-safe on 10k+ vertex grids).
@@ -15,6 +19,7 @@ All notable changes to Jaal will be documented in this file.
 - **MST, Pathfinding & Analysis** (`jaal.mst`, `jaal.pathfinding`, `jaal.connectivity`, `jaal.property`, `jaal.community`): Optimized Kruskal/Prim MST edge extraction and Union-Find, direct transient loop in Dijkstra, and eliminated primitive loop auto-boxing in SCC, bridges, WL hashing, and triangle counting.
 
 ### Fixed
+- **Brandes Discovery** (`jaal.pathfinding/brandes-discovery`): Skip already-settled vertices (including zero-weight self-loops) when relaxing neighbors so `:predecessors` and `:sigmas` strictly preserve the shortest-path DAG invariant.
 - **Network Simplex** (`jaal.flow/network-simplex`): Fixed an early-exit bug on zero-demand graphs that skipped negative-cost circulation cycles.
 - **Documentation & Tests**: Fixed generator function names and added cookbook recipe output in `doc/`; eliminated a rare `gen/such-that` retry flake in `flow-pbt-test`.
 

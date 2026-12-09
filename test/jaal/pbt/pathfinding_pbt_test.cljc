@@ -209,3 +209,46 @@
            ;; Weight equals sum of edge weights along walk and >= original edge sum
            (= (:weight res) (:weight (path/hydrate-path gr walk)))
            (>= (:weight res) (jaal/edge-count gr))))))
+
+(defspec all-shortest-paths-match-dijkstra-weight-and-brandes-sigma 100
+  (prop/for-all [[gr s t] gen-pos-weighted-graph-and-pair]
+    (let [paths (pf/all-shortest-paths gr s t)
+          sp    (pf/dijkstra gr s t)
+          disc  (pf/brandes-discovery gr s)
+          sigma (get (:sigmas disc) t 0)]
+      (if (nil? sp)
+        (and (empty? paths) (zero? sigma))
+        (and (= sigma (count paths))
+             (= (count paths) (count (set (map :nodes paths))))
+             (every? (fn [p]
+                       (and (= (:weight p) (:weight sp))
+                            (= (count (:nodes p)) (count (set (:nodes p))))
+                            (valid-weighted-path? gr p s t)))
+                     paths))))))
+
+(defspec all-simple-paths-are-loopless-distinct-and-contain-all-shortest-paths 80
+  (prop/for-all [gr (g/gen-graph-custom :directed 6 12)
+                 d  (gen/choose 1 5)]
+    (let [ns (vec (jaal/nodes gr))]
+      (if (< (count ns) 2)
+        true
+        (let [s         (first ns)
+              t         (peek ns)
+              all-p     (pf/all-simple-paths gr s t)
+              bounded-p (pf/all-simple-paths gr s t {:max-depth d})
+              sp-nodes  (set (map :nodes (pf/all-shortest-paths gr s t)))]
+          (and
+           ;; All paths are distinct, loopless, and follow valid edges
+           (= (count all-p) (count (set all-p)))
+           (every? (fn [p]
+                     (and (= s (first p))
+                          (= t (peek p))
+                          (= (count p) (count (set p)))
+                          (every? (fn [[u v]] (jaal/has-edge? gr u v))
+                                  (partition 2 1 p))))
+                   all-p)
+           ;; Bounded paths are exactly the simple paths with (dec (count p)) <= d
+           (= (set bounded-p)
+              (set (filter #(<= (dec (count %)) d) all-p)))
+           ;; Every shortest path is a simple path
+           (every? #(contains? (set all-p) %) sp-nodes)))))))

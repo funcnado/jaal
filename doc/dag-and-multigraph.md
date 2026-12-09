@@ -78,7 +78,11 @@ Because a `DAG` is guaranteed acyclic, scheduling, path optimization (even with 
 ;; => #{:parse}
 ```
 
-Other functions in `jaal.dag` include `single-source-distances` (supports negative weights), `longest-path` with explicit `[dag from to]` endpoints, and standard O(1)/O(deg) graph queries (`order`, `edge-count`, `successors`, `predecessors`, `in-degree`, `out-degree`).
+Other functions in `jaal.dag` include:
+* `single-source-distances` (supports negative weights) and `longest-path` with explicit `[dag from to]` endpoints.
+* **Custom weight algebras (semiring options):** `shortest-path`, `longest-path`, and `single-source-distances` all accept optional `{:zero :add :compare}` maps just like `jaal.pathfinding`.
+* **DAG-preserving transitive operations:** `dag/transitive-closure` and `dag/transitive-reduction` return new `DAG` values directly without needing a `to-graph` / `from-graph!` round-trip.
+* Standard O(1)/O(deg) graph queries (`order`, `edge-count`, `successors`, `predecessors`, `in-degree`, `out-degree`).
 
 ---
 
