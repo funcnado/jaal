@@ -8,10 +8,11 @@ For everything already implemented, see the [Algorithm Catalog](ALGORITHMS.md) a
 
 ---
 
-## Planned for v0.3.0 — Cycles, Link Prediction, Geometry & Exact Primitives
+## Planned for v0.3.0 — CSR Model, Cycles, Link Prediction, Geometry & Exact Primitives
 
 | Algorithm | Description | Status |
 | :--- | :--- | :--- |
+| **Compressed Sparse Row Model (`jaal.csr`)** | Frozen, `.cljc`-portable `CSRGraph` (`int[]`/`double[]` & JS typed arrays) with sorted neighbor slices, optional CSC for $O(1)$ `transpose`, `from-graph`/`from-edges`/`to-graph`, structural value equality, unified centrality CSR core, and zero-repack fast paths for centrality, link prediction, BFS, and Dijkstra | Planned |
 | **Elementary Simple Cycles (Johnson's)** | Enumerate all simple directed cycles in $O((V + E)(C + 1))$ with `:max-cycles` bound (`JohnsonSimpleCycles`), plus negative-cycle witness extraction in Bellman-Ford | Planned |
 | **Fundamental Cycle Basis & Girth** | Paton / Stack-BFS fundamental cycle basis for undirected graphs (`PatonCycleBase`, `StackBFSFundamentalCycleBasis`) and shortest cycle / girth computation | Planned |
 | **Link Prediction Suite** | `jaal.link-prediction`: Common Neighbors, Jaccard, Adamic-Adar, Resource Allocation, Preferential Attachment, Salton/Cosine, Sørensen, Hub Promoted/Depressed, and Leicht-Holme-Newman (`org.jgrapht.alg.linkprediction`) | Planned |
@@ -56,6 +57,7 @@ For everything already implemented, see the [Algorithm Catalog](ALGORITHMS.md) a
 | **Graph Partitioning & $K$-Truss** | Kernighan-Lin / Fiduccia-Mattheyses min-cut bisection, $k$-spanning-tree clustering (`KSpanningTreeClustering`), and $k$-truss cohesive subgraph decomposition | Planned |
 | **Flow & Cycle Extensions** | Circulation with edge lower/upper bounds, Karp's minimum mean-weight cycle, and minimum feedback arc set heuristic | Planned |
 | **Pure 2D Graph Layouts** | Zero-dep coordinate layouts (`{node [x y]}`): Circular, Bipartite, Fruchterman-Reingold force-directed, and Layered/Sugiyama (`org.jgrapht.alg.drawing`) | Planned |
+| **CSR Fast-Path Expansion** | Extend `CSRGraph` zero-repack fast paths across `jaal.connectivity`, `jaal.flow`, and `jaal.community` (unifying remaining flat-array packers with `jaal.csr`) | Planned |
 
 ---
 
