@@ -2,7 +2,7 @@
 
 All notable changes to Jaal will be documented in this file.
 
-## Unreleased
+## 0.2.0 — 2026-12-09
 
 ### Added
 - Re-exported `implicit-dijkstra`, `implicit-a-star`, and `implicit-bellman-ford` on the `jaal.pathfinding` facade.

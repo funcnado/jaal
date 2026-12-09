@@ -25,7 +25,7 @@ Add Jaal to your `deps.edn` from Clojars:
 
 ```clojure
 {:deps
- {io.github.funcnado/jaal {:mvn/version "0.1.0"}}}
+ {io.github.funcnado/jaal {:mvn/version "0.2.0"}}}
 ```
 
 Or pull a specific tag / commit directly from GitHub:
@@ -33,7 +33,7 @@ Or pull a specific tag / commit directly from GitHub:
 ```clojure
 {:deps
  {io.github.funcnado/jaal {:git/url "https://github.com/funcnado/jaal"
-                           :git/tag "v0.1.0"
+                           :git/tag "v0.2.0"
                            :git/sha "<git-sha>"}}}
 ```
 
