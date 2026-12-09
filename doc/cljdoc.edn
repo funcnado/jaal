@@ -1,5 +1,6 @@
 {:cljdoc.doc/tree
  [["Overview" {:file "README.md"}]
+  ["Algorithm Catalog" {:file "ALGORITHMS.md"}]
   ["Guides"
    ["Graph Basics, Models & Transforms" {:file "doc/getting-started.md"}]
    ["Traversal, Connectivity & Spanning Trees" {:file "doc/traversal-and-connectivity.md"}]
@@ -8,5 +9,4 @@
    ["Properties, Generators, Grids & Pure I/O" {:file "doc/properties-and-io.md"}]
    ["Cookbook & End-to-End Recipes" {:file "doc/cookbook.md"}]
    ["Portability & Performance" {:file "doc/portability-and-performance.md"}]]
-  ["Changelog" {:file "CHANGELOG.md"}]
-  ["Algorithm Catalog" {:file "ALGORITHMS.md"}]]}
+  ["Changelog" {:file "CHANGELOG.md"}]]}

@@ -17,7 +17,7 @@ A comprehensive, pure-functional graph and network analysis library for **Clojur
 * **Zero runtime dependencies** — pure persistent data structures across **79 `.cljc` namespaces**, verified on JVM Clojure, ClojureScript (Node.js), and Babashka.
 * **Data-first, REPL-friendly API** — dual adjacency indexing (`:out-edges` + `:in-edges`) for O(1) transpose and fast bidirectional traversal, designed for `->` threading.
 * **Pure rendering & I/O** — every serializer, parser, and renderer operates strictly on pure strings and Clojure data (`graph ↔ string/data`) with no baked-in file I/O, keeping all namespaces portable.
-* **Battle-tested** — unit and property-based (`test.check`) tests across every algorithm category.
+* **Battle-tested** — unit and property-based (`test.check`) tests across every algorithm category, plus differential oracle tests in [funcnado/jaal-oracle](https://github.com/funcnado/jaal-oracle).
 
 ## Installation
 
@@ -41,6 +41,7 @@ Or pull a specific tag / commit directly from GitHub:
 
 Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.github.funcnado/jaal):
 
+* **[Algorithm Catalog](ALGORITHMS.md)** — full algorithm list, selection guides, and Big-O complexities across all 13 categories
 * [Graph Basics, Models & Transforms](doc/getting-started.md)
 * [Traversal, Connectivity & Spanning Trees](doc/traversal-and-connectivity.md)
 * [Pathfinding, Custom Weights, Flow & Matching](doc/pathfinding-and-flow.md)
@@ -74,6 +75,45 @@ Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.githu
 
 (pf/dijkstra g :start :end)
 ;; => {:nodes [:start :mid :end], :weight 8}
+```
+
+### Minimum Spanning Trees & Pathfinding
+
+```clojure
+(require '[jaal.core :as jaal]
+         '[jaal.mst :as mst]
+         '[jaal.pathfinding :as pf])
+
+(def net
+  (-> (jaal/undirected)
+      (jaal/add-edges [[:a :b 6]
+                       [:a :c 2]
+                       [:b :c 1]
+                       [:b :d 5]
+                       [:c :d 8]
+                       [:c :e 10]
+                       [:d :e 3]])))
+
+;; Minimum Spanning Tree (Prim / Kruskal)
+(mst/prim net {:from :a})
+;; => {:edges [{:from :a, :to :c, :weight 2}
+;;             {:from :c, :to :b, :weight 1}
+;;             {:from :b, :to :d, :weight 5}
+;;             {:from :d, :to :e, :weight 3}],
+;;     :total-weight 11,
+;;     :algorithm :prim}
+
+(:total-weight (mst/kruskal net))
+;; => 11
+
+;; Shortest & K-Shortest Paths (Dijkstra / Yen's)
+(pf/dijkstra net :a :e)
+;; => {:nodes [:a :c :b :d :e], :weight 11}
+
+(pf/k-shortest-paths net :a :e 3)
+;; => [{:nodes [:a :c :b :d :e], :weight 11}
+;;     {:nodes [:a :c :e], :weight 12}
+;;     {:nodes [:a :c :d :e], :weight 13}]
 ```
 
 ### Properties, Planarity & Community Detection
@@ -115,12 +155,6 @@ Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.githu
 (-> g edn-io/serialize edn-io/parse (= g))
 ;; => true
 ```
-
-## Algorithms
-
-See [ALGORITHMS.md](ALGORITHMS.md) for the full algorithm catalog, selection guides, and Big-O complexities across all 13 categories.
-
-> **Note on 2D Layouts & SVG Rendering:** Spatial layout engines and visual rendering are intentionally kept out of core `jaal` for a future spin-off package (`jaal-viz`).
 
 ## Development
 

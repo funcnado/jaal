@@ -32,9 +32,34 @@ All pathfinding algorithms are re-exported from `jaal.pathfinding`:
 ;;     {:nodes [:a :b :d], :weight 9}]
 ```
 
-## Custom Weight Algebras
+## Custom Weight Algebras (Semiring Options)
 
-Shortest-path and max-flow routines accept optional algebraic operations (`:zero`, `:add`, `:subtract`, `:compare`) so edge weights do not have to be bare numbers:
+Most graph libraries hard-code numeric weights (`0`, `+`, `<`), forcing you to flatten rich domain costs into a single float or rewrite Dijkstra for every new optimization objective.
+
+Shortest-path relaxation, however, only needs a small algebraic structure—a **path semiring** (ordered monoid) over whatever weight type your edges carry. Rather than introducing protocols or wrapper types, Jaal's pathfinding routines accept plain Clojure functions in an optional `opts` map:
+
+| Option | Default | Semiring Role |
+| :--- | :--- | :--- |
+| `:zero` | `0` | Identity weight of a zero-edge path (distance from a node to itself) |
+| `:add` | `+` | Combines consecutive edge weights along a path (semiring `⊗`) |
+| `:compare` | `compare` | 3-way comparator choosing the better of two candidate paths; negative means *better* (induces semiring `⊕`) |
+| `:subtract` | `-` | Inverse of `:add`; used only by algorithms that reweight edges via vertex potentials (`johnson`, `suurballe`) or residual capacities (`jaal.flow`) |
+
+**Why this matters:** the exact same `dijkstra`, `a-star`, `bellman-ford`, `floyd-warshall`, `johnson`, `k-shortest-paths`, and `suurballe` implementations can optimize latency-plus-hop tuples, path reliability, exact financial decimals, or custom domain maps—without copying the graph or rewriting the algorithm.
+
+### Common Semiring Recipes
+
+| Problem | `:zero` | `:add` | `:compare` |
+| :--- | :--- | :--- | :--- |
+| **Shortest path** *(min-plus / tropical, default)* | `0` | `+` | `compare` |
+| **Most reliable path** *(max-product, probabilities in `(0, 1]`)* | `1.0` | `*` | `#(compare %2 %1)` |
+| **Multi-criteria / lexicographic** *(e.g. latency, then hops)* | `{:ms 0 :hops 0}` | field-wise `+` | tuple `compare` |
+| **Exact decimal / monetary cost** *(no float drift)* | `0M` | `+` | `compare` |
+| **Widest / bottleneck path** *(max-min; also built in as `widest-path`)* | `##Inf` | `min` | `#(compare %2 %1)` |
+
+### Example: Multi-Criteria (Lexicographic) Routing
+
+Keep structured maps directly on edges and break latency ties by hop count:
 
 ```clojure
 (def net
@@ -51,6 +76,29 @@ Shortest-path and max-flow routines accept optional algebraic operations (`:zero
                                           [(:ms y) (:hops y)]))})
 ;; => {:nodes [:a :b :c], :weight {:ms 25, :hops 2}}
 ```
+
+### Example: Most Reliable Path (Max-Product Semiring)
+
+When edges hold independent link-success probabilities in `(0, 1]`, multiplying weights along a path and reversing `compare` finds the highest-reliability route—using standard `dijkstra`:
+
+```clojure
+(def links
+  (jaal/from-edges :directed
+                   [[:a :b 0.9]
+                    [:b :c 0.9]
+                    [:a :c 0.75]]))
+
+(pf/dijkstra links :a :c
+             {:zero    1.0
+              :add     *
+              :compare #(compare %2 %1)})
+;; => {:nodes [:a :b :c], :weight 0.81}
+```
+
+### Laws to Keep in Mind
+
+* **Identity & associativity:** `(add zero w)` should equal `w`, and `:add` should be associative.
+* **Monotonicity for Dijkstra / A\*:** Extending a path must never produce a *better* weight than its prefix under `:compare` (e.g., non-negative numbers for `+`, or probabilities `<= 1` for `*` with reversed `compare`). When an edge can improve a path (such as negative weights under `+`), use `bellman-ford`, `floyd-warshall`, or `johnson` instead.
 
 ## Network Flow & Cuts
 

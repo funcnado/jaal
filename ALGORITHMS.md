@@ -320,7 +320,6 @@ Every serializer, parser, and renderer operates strictly on pure strings and Clo
 
 To keep core `jaal` sharp, zero-dependency, and idiomatic to Clojure, the following are intentionally kept out of core:
 
-* **2D Spatial Layouts & SVG Rendering** (geometric, force-directed/Barnes-Hut, Tutte barycentric layouts, SVG output) — candidate for a dedicated companion library (`jaal-viz`).
 * **Inductive FGL-style graph wrappers** — `jaal`'s dual-adjacency `Graph` is already purely functional and immutable.
 * **Niche / legacy binary & text formats** (`GDF`, `GEXF`, `LEDA`, `Pajek`, `Graph6`, `Sparse6`, `Matrix Market`) — excluded unless needed.
 * **Multi-protocol graph hierarchies** — favors explicit concrete models (`Graph`, `DAG`, `MultiGraph`) and explicit conversions (`dag/to-graph`, `multi/to-graph`).
