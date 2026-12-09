@@ -1,7 +1,7 @@
 {:paths ["src"]
  :deps  {org.clojure/clojure {:mvn/version "1.12.2"}}
  :aliases
- {:dev      {:extra-paths ["test"]
+ {:dev      {:extra-paths ["test" "dev"]
              :extra-deps  {djblue/portal       {:mvn/version "0.58.5"}
                            criterium/criterium {:mvn/version "0.4.6"}}}
   :format   {:deps      {dev.weavejester/cljfmt {:mvn/version "0.13.0"}}

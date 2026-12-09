@@ -13,3 +13,4 @@ classes/
 .clj-kondo/
 .calva/
 docs/
+dev/
