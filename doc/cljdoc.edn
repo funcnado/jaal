@@ -1,6 +1,7 @@
 {:cljdoc.doc/tree
  [["Overview" {:file "README.md"}]
   ["Algorithm Catalog" {:file "ALGORITHMS.md"}]
+  ["Roadmap" {:file "ROADMAP.md"}]
   ["Guides"
    ["Graph Basics & Transforms" {:file "doc/getting-started.md"}]
    ["DAGs & MultiGraphs" {:file "doc/dag-and-multigraph.md"}]
