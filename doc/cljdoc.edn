@@ -2,7 +2,8 @@
  [["Overview" {:file "README.md"}]
   ["Algorithm Catalog" {:file "ALGORITHMS.md"}]
   ["Guides"
-   ["Graph Basics, Models & Transforms" {:file "doc/getting-started.md"}]
+   ["Graph Basics & Transforms" {:file "doc/getting-started.md"}]
+   ["DAGs & MultiGraphs" {:file "doc/dag-and-multigraph.md"}]
    ["Traversal, Connectivity & Spanning Trees" {:file "doc/traversal-and-connectivity.md"}]
    ["Pathfinding, Custom Weights, Flow & Matching" {:file "doc/pathfinding-and-flow.md"}]
    ["Centrality, Health, Communities & Approximation" {:file "doc/centrality-and-communities.md"}]

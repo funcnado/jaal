@@ -1,4 +1,4 @@
-# Graph Basics, Models & Transforms
+# Graph Basics & Transforms
 
 Jaal models graphs as immutable persistent data structures designed for `->` threading and interactive REPL exploration.
 
@@ -60,46 +60,9 @@ Use `(jaal/undirected)` for undirected graphs — adding an edge `[u v w]` autom
 
 Other operations in `jaal.transform` include `ego-graph`, `quotient-graph`, `line-graph`, `complement`, `power`, `union`, `intersection`, `difference`, `symmetric-difference`, `cartesian-product`, and `tensor-product`.
 
-## Enforced `DAG`
+## Specialized Models
 
-When acyclicity is a domain invariant (build pipelines, task schedulers, dependency graphs), use `jaal.dag`:
-
-```clojure
-(require '[jaal.dag :as dag])
-
-(def pipeline
-  (-> (dag/new-dag)
-      (dag/add-edges! [[:parse :typecheck 3]
-                       [:typecheck :codegen 5]
-                       [:parse :lint 2]
-                       [:lint :package 4]
-                       [:codegen :package 1]])))
-
-;; Attempting to introduce a cycle returns nil (or throws with add-edge!)
-(dag/add-edge pipeline :package :parse 1) ;; => nil
-
-(dag/topological-generations pipeline)
-;; => [[:parse] [:typecheck :lint] [:codegen] [:package]]
-
-(dag/longest-path pipeline)
-;; => {:nodes [:parse :typecheck :codegen :package], :weight 9}
-```
-
-## Parallel-Edge `MultiGraph`
-
-When two nodes can share multiple distinct edges (flight routes, transit lines, multi-relation knowledge graphs), use `jaal.multi`:
-
-```clojure
-(require '[jaal.multi :as multi])
-
-(def flights
-  (-> (multi/directed)
-      (multi/add-edges [[:nyc :lon {:airline :ba :price 520}]
-                        [:nyc :lon {:airline :vs :price 480}]])))
-
-(multi/edge-count flights :nyc :lon) ;; => 2
-(multi/to-graph flights (fn [a b] (if (< (:price a) (:price b)) a b)))
-```
+For acyclicity-enforced **DAGs** (`jaal.dag`) and edge-ID indexed parallel-edge **MultiGraphs** (`jaal.multi`), see the dedicated [DAGs & MultiGraphs](dag-and-multigraph.md) guide.
 
 ## API Conventions
 

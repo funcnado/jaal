@@ -42,7 +42,8 @@ Or pull a specific tag / commit directly from GitHub:
 Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.github.funcnado/jaal):
 
 * **[Algorithm Catalog](ALGORITHMS.md)** — full algorithm list, selection guides, and Big-O complexities across all 13 categories
-* [Graph Basics, Models & Transforms](doc/getting-started.md)
+* [Graph Basics & Transforms](doc/getting-started.md)
+* [DAGs & MultiGraphs](doc/dag-and-multigraph.md)
 * [Traversal, Connectivity & Spanning Trees](doc/traversal-and-connectivity.md)
 * [Pathfinding, Custom Weights, Flow & Matching](doc/pathfinding-and-flow.md)
 * [Centrality, Health, Communities & Approximation](doc/centrality-and-communities.md)
