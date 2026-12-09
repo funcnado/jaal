@@ -118,7 +118,7 @@ Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.githu
 
 ## Module Overview
 
-All **13 core categories (117 / 117 items)** are implemented. See [ROADMAP.md](ROADMAP.md) for the full algorithm checklist.
+See [ALGORITHMS.md](ALGORITHMS.md) for the full algorithm catalog, selection guides, and Big-O complexities across all 13 categories.
 
 | Category | Key Namespaces | Highlights |
 | :--- | :--- | :--- |
@@ -135,7 +135,7 @@ All **13 core categories (117 / 117 items)** are implemented. See [ROADMAP.md](R
 | **Generators, Grids & Mazes** | `jaal.generator.*`, `jaal.grid` | Classic/Platonic/Petersen/Tutte, Erdős-Rényi, Barabási-Albert, Watts-Strogatz, SBM, R-MAT, 12 maze generators, 2D grid builder |
 | **Pure Rendering & I/O** | `jaal.render.*`, `jaal.io.*` | Graphviz DOT, Mermaid, ASCII/Unicode grids, EDN, JSON, GraphML, TGF, edge/adjacency lists, adjacency matrices |
 
-> **Note on 2D Layouts & SVG Rendering:** Spatial layout engines and visual rendering (Category 14 in `ROADMAP.md`) are intentionally kept out of core `jaal` for a future spin-off package (`jaal-viz`).
+> **Note on 2D Layouts & SVG Rendering:** Spatial layout engines and visual rendering are intentionally kept out of core `jaal` for a future spin-off package (`jaal-viz`).
 
 ## Development
 

@@ -9,4 +9,4 @@
    ["Cookbook & End-to-End Recipes" {:file "doc/cookbook.md"}]
    ["Portability & Performance" {:file "doc/portability-and-performance.md"}]]
   ["Changelog" {:file "CHANGELOG.md"}]
-  ["Roadmap" {:file "ROADMAP.md"}]]}
+  ["Algorithm Catalog" {:file "ALGORITHMS.md"}]]}
