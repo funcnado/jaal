@@ -75,6 +75,7 @@ Complete catalog of algorithms, data structures, generators, and pure I/O utilit
 | Structure | Namespace | Complexity | Notes |
 | :--- | :--- | :--- | :--- |
 | **Dual-Adjacency `Graph`** | `jaal.core`, `jaal.model` | Lookup $O(1)$, `transpose` $O(1)$ | Persistent `:out-edges` + `:in-edges` maps; directed & undirected; `->` threading friendly |
+| **Compressed Sparse Row `CSRGraph`** *(Unreleased)* | `jaal.csr` | Edge lookup $O(\log d)$, `transpose` $O(1)$, `common-neighbors` $O(d_u + d_v)$ | Frozen `.cljc` typed-array CSR/CSC model (`from-graph`/`from-edges`/`to-graph`) with zero-repack fast paths across `centrality`, `traversal`, `pathfinding`, `connectivity`, `flow`, and `community` |
 | **Acyclicity-Enforced `DAG`** | `jaal.dag` | `to-graph` $O(1)$, `add-edge` $O(V + E)$ | Validates acyclicity on edge insertion; wraps `Graph` |
 | **Parallel-Edge `MultiGraph`** | `jaal.multi`, `jaal.multi.model` | Edge lookup $O(1)$, `to-graph` $O(V + E)$ | Edge-ID indexed parallel edges; collapses via `to-graph`, `to-graph-min`, `to-graph-max`, `to-graph-sum` |
 | **Disjoint Set (Union-Find)** | `jaal.disjoint-set` | `find` / `union` $O(\alpha(n))$ | Functional Union-Find with path compression & union by rank |
@@ -328,4 +329,4 @@ To keep core `jaal` sharp, zero-dependency, and idiomatic to Clojure, the follow
 
 * **Inductive FGL-style graph wrappers** — `jaal`'s dual-adjacency `Graph` is already purely functional and immutable.
 * **Niche / legacy binary & text formats** (`GDF`, `GEXF`, `LEDA`, `Pajek`, `Graph6`, `Sparse6`, `Matrix Market`) — excluded unless needed.
-* **Multi-protocol graph hierarchies** — favors explicit concrete models (`Graph`, `DAG`, `MultiGraph`) and explicit conversions (`dag/to-graph`, `multi/to-graph`).
+* **Multi-protocol graph hierarchies** — favors explicit concrete models (`Graph`, `CSRGraph`, `DAG`, `MultiGraph`) and explicit conversions (`csr/from-graph`, `csr/to-graph`, `dag/to-graph`, `multi/to-graph`).

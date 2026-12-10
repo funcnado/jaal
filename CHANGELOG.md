@@ -2,6 +2,21 @@
 
 All notable changes to Jaal will be documented in this file.
 
+## Unreleased
+
+### Added
+- **Compressed Sparse Row Model (`jaal.csr`)**: Added frozen, `.cljc`-portable `CSRGraph` backed by primitive typed arrays (`int[]`/`double[]`/`byte[]` on JVM/Babashka; `Int32Array`/`Float64Array`/`Uint8Array` on ClojureScript), with sorted ascending neighbor slices, optional CSC for O(1) `transpose`, `from-graph`/`from-edges`/`to-graph`, structural value equality (`equiv?`, `=`, `hash`), O(log deg) binary-search edge lookups, and zero-allocation two-pointer `common-neighbors` / `common-neighbor-count`.
+- **CSR Zero-Repack Fast Paths**: Added direct primitive-array `CSRGraph` fast paths across six core modules (delivering ~4×–70× speedups over persistent `Graph` on read-heavy workloads):
+  - **Centrality (`jaal.centrality`)**: `degree`, `pagerank`, `hits`, `eigenvector`, `katz`, `alpha`, `closeness`, and `harmonic`.
+  - **Traversal (`jaal.traversal`)**: `bfs`, `dfs`, `find-path`, `reachable?`, `walk`, `walk-until`, `random-walk`, and Kahn's `topological-sort`.
+  - **Pathfinding (`jaal.pathfinding`)**: `dijkstra`, `single-source-distances`, and `shortest-path-unweighted` (with indexed binary heap).
+  - **Connectivity (`jaal.connectivity`)**: `connected-components`, `weakly-connected-components`, `connected?`, `tarjan`, `kosaraju`, `condensation`, `bridges-and-articulation-points`, `biconnected-components`, `block-cut-tree`, in-place Batagelj-Zaveršnik `core-numbers` / `k-core` / `degeneracy` / `shell-decomposition`, and `reachability-counts` / `reachability-counts-estimate`.
+  - **Flow & Cuts (`jaal.flow`)**: `dinic` / `max-flow`, `edmonds-karp`, `push-relabel`, `s-t-min-cut`, dense primitive-array `stoer-wagner`, `karger-stein`, `gomory-hu-tree`, `min-cut-query`, `successive-shortest-path`, and `network-simplex`.
+  - **Community (`jaal.community`)**: Forward-oriented sorted-slice triangle counting & clustering (`triangles-per-node`, `count-triangles`, `clustering-coefficient`, `average-clustering-coefficient`, `transitivity`), `modularity`, `density`, `community-density`, `label-propagation`, `louvain` / `louvain-hierarchical`, and `leiden` / `leiden-hierarchical`.
+
+### Changed & Performance
+- **Unified Primitive Array Helpers**: Consolidated duplicate `int[]`/`double[]` typed-array builders in `jaal.centrality`, `jaal.flow.impl.max-flow`, `jaal.flow.min-cost`, and `jaal.property.planarity` onto `jaal.csr`.
+
 ## 0.2.0 — 2026-12-09
 
 ### Added
