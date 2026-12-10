@@ -3,7 +3,8 @@
    s-t minimum cut extraction.
 
    Works on directed and undirected graphs with non-negative numeric capacities."
-  (:require [jaal.internal.queue :as q]
+  (:require [jaal.csr :as csr]
+            [jaal.internal.queue :as q]
             [jaal.model :as model]))
 
 ;; =============================================================================
@@ -14,16 +15,38 @@
   "Builds initial residual capacity map `{u {v cap}}` from `g`, ignoring
    self-loops and non-positive capacities."
   [g zero cmp]
-  (reduce-kv
-   (fn [acc u nbrs]
-     (reduce-kv (fn [a v cap]
-                  (if (and (not= u v) (pos? (cmp cap zero)))
-                    (assoc-in a [u v] cap)
-                    a))
-                acc
-                nbrs))
-   {}
-   (:out-edges g)))
+  (if (csr/csr? g)
+    (let [n  (long (:n g))
+          ns (:nodes g)
+          #?(:clj ^ints out-off :cljs out-off) (:out-offsets g)
+          #?(:clj ^ints out-tgt :cljs out-tgt) (:out-targets g)
+          #?(:clj ^doubles out-w :cljs out-w)  (:out-weights g)]
+      (loop [u 0 acc {}]
+        (if (< u n)
+          (let [u-id (if (some? ns) (nth ns u) u)
+                lo   (aget out-off u)
+                hi   (aget out-off (inc u))
+                acc' (loop [k lo a acc]
+                       (if (< k hi)
+                         (let [v   (aget out-tgt k)
+                               cap (if (some? out-w) (aget out-w k) 1)]
+                           (if (and (not= u v) (pos? (cmp cap zero)))
+                             (let [v-id (if (some? ns) (nth ns v) v)]
+                               (recur (inc k) (assoc-in a [u-id v-id] cap)))
+                             (recur (inc k) a)))
+                         a))]
+            (recur (inc u) acc'))
+          acc)))
+    (reduce-kv
+     (fn [acc u nbrs]
+       (reduce-kv (fn [a v cap]
+                    (if (and (not= u v) (pos? (cmp cap zero)))
+                      (assoc-in a [u v] cap)
+                      a))
+                  acc
+                  nbrs))
+     {}
+     (:out-edges g))))
 
 (defn- add-residual
   [res u v delta zero add cmp]
@@ -46,7 +69,15 @@
 
 (defn- residual->graph
   [orig-g res]
-  (let [g0 (model/->Graph :directed (:nodes orig-g) {} {})]
+  (let [nodes-map (if (csr/csr? orig-g)
+                    (let [n  (long (:n orig-g))
+                          ns (:nodes orig-g)]
+                      (loop [i 0 m (transient {})]
+                        (if (< i n)
+                          (recur (inc i) (assoc! m (if (some? ns) (nth ns i) i) nil))
+                          (persistent! m))))
+                    (:nodes orig-g))
+        g0 (model/->Graph :directed nodes-map {} {})]
     (reduce-kv (fn [acc u nbrs]
                  (reduce-kv (fn [a v cap]
                               (model/add-edge a u v cap))
@@ -109,8 +140,8 @@
          cmp  (get opts :compare compare)
          res0 (init-residual g zero cmp)]
      (if (or (= source sink)
-             (not (model/has-node? g source))
-             (not (model/has-node? g sink)))
+             (not (if (csr/csr? g) (csr/has-node? g source) (model/has-node? g source)))
+             (not (if (csr/csr? g) (csr/has-node? g sink) (model/has-node? g sink))))
        (make-result g res0 zero source sink :edmonds-karp)
        (loop [res   res0
               total zero]
@@ -173,15 +204,172 @@
                   (recur (inc idx) r1 (assoc p1 u (inc idx)))))
               (recur (inc idx) r (assoc p u (inc idx))))))))))
 
-(defn- make-ints
-  [n]
-  #?(:clj  (int-array n)
-     :cljs (js/Int32Array. n)))
+(defn- run-dinic-arrays!
+  "Shared primitive-array Dinic BFS/DFS blocking-flow solver over packed
+   residual adjacency lists `(head, to, nxt, cap)`."
+  [n s-idx t-idx all-int? idx->node nodes-map
+   #?(:clj ^ints head :cljs head)
+   #?(:clj ^ints to :cljs to)
+   #?(:clj ^ints nxt :cljs nxt)
+   #?(:clj ^doubles cap :cljs cap)
+   source sink]
+  (let [n     (long n)
+        s-idx (long s-idx)
+        t-idx (long t-idx)
+        #?(:clj ^ints level :cljs level) (csr/make-ints n)
+        #?(:clj ^ints ptr :cljs ptr)     (csr/make-ints n)
+        #?(:clj ^ints q-arr :cljs q-arr) (csr/make-ints n)]
+    (letfn [(bfs! []
+              (loop [i 0]
+                (when (< i n)
+                  (aset level i (int -1))
+                  (recur (inc i))))
+              (aset level s-idx (int 0))
+              (aset q-arr 0 (int s-idx))
+              (loop [qh 0 qt 1]
+                (if (< qh qt)
+                  (let [u   (aget q-arr qh)
+                        du1 (int (inc (aget level u)))
+                        qt' (loop [e (aget head u) tail qt]
+                              (if (= e -1)
+                                tail
+                                (let [v (aget to e)]
+                                  (if (and (= (aget level v) -1)
+                                           (pos? (aget cap e)))
+                                    (do
+                                      (aset level v du1)
+                                      (aset q-arr tail v)
+                                      (recur (aget nxt e) (inc tail)))
+                                    (recur (aget nxt e) tail)))))]
+                    (recur (inc qh) (long qt')))
+                  (not= (aget level t-idx) -1))))
+            (dfs! [u pushed]
+              (if (or (== u t-idx) (<= pushed 0.0))
+                pushed
+                (let [du1 (inc (aget level u))]
+                  (loop [e (aget ptr u)]
+                    (if (== e -1)
+                      0.0
+                      (let [v (aget to e)
+                            c (aget cap e)]
+                        (if (and (== (aget level v) du1) (pos? c))
+                          (let [tr (dfs! v (if (< c pushed) c pushed))]
+                            (if (pos? tr)
+                              (do
+                                (aset cap e (- c tr))
+                                (let [re (bit-xor e 1)]
+                                  (aset cap re (+ (aget cap re) tr)))
+                                tr)
+                              (let [ne (aget nxt e)]
+                                (aset ptr u ne)
+                                (recur ne))))
+                          (let [ne (aget nxt e)]
+                            (aset ptr u ne)
+                            (recur ne)))))))))]
+      (let [inf     #?(:clj Double/POSITIVE_INFINITY :cljs js/Infinity)
+            total-d
+            (loop [total 0.0]
+              (if-not (bfs!)
+                total
+                (do
+                  (loop [i 0]
+                    (when (< i n)
+                      (aset ptr i (aget head i))
+                      (recur (inc i))))
+                  (let [phase-flow
+                        (loop [pf 0.0]
+                          (let [pushed (dfs! s-idx inf)]
+                            (if (pos? pushed)
+                              (recur (+ pf pushed))
+                              pf)))]
+                    (recur (+ total phase-flow))))))
+            res-g
+            (loop [u 0 g-acc (model/->Graph :directed nodes-map {} {})]
+              (if (< u n)
+                (let [unode (idx->node u)
+                      g'    (loop [e (aget head u) ga g-acc]
+                              (if (= e -1)
+                                ga
+                                (let [c (aget cap e)]
+                                  (if (pos? c)
+                                    (let [vnode (idx->node (aget to e))
+                                          val   (if all-int? (long c) c)]
+                                      (recur (aget nxt e)
+                                             (model/add-edge-with-combine ga unode vnode val +)))
+                                    (recur (aget nxt e) ga)))))]
+                  (recur (inc u) g'))
+                g-acc))]
+        {:max-flow       (if all-int? (long total-d) total-d)
+         :residual-graph res-g
+         :source         source
+         :sink           sink
+         :algorithm      :dinic}))))
 
-(defn- make-doubles
-  [n]
-  #?(:clj  (double-array n)
-     :cljs (js/Float64Array. n)))
+(defn- dinic-csr-fast
+  "Zero-repack primitive-array Dinic's max-flow directly over a `CSRGraph`."
+  [g source sink]
+  (let [n     (long (:n g))
+        ns    (:nodes g)
+        s-idx (long (csr/node->idx g source))
+        t-idx (long (csr/node->idx g sink))
+        #?(:clj ^ints out-off :cljs out-off) (:out-offsets g)
+        #?(:clj ^ints out-tgt :cljs out-tgt) (:out-targets g)
+        #?(:clj ^doubles out-w :cljs out-w)  (:out-weights g)
+        unw?  (nil? out-w)
+        ;; Pass 1: count positive non-loop arcs
+        m     (loop [u 0 cnt 0]
+                (if (< u n)
+                  (let [lo (aget out-off u)
+                        hi (aget out-off (inc u))
+                        c' (loop [k lo c cnt]
+                             (if (< k hi)
+                               (let [v (aget out-tgt k)]
+                                 (if (and (not= u v) (or unw? (pos? (aget out-w k))))
+                                   (recur (inc k) (inc c))
+                                   (recur (inc k) c)))
+                               c))]
+                    (recur (inc u) (long c')))
+                  cnt))
+        num-arcs (* 2 m)
+        #?(:clj ^ints head :cljs head)  (csr/make-ints n)
+        #?(:clj ^ints to :cljs to)      (csr/make-ints num-arcs)
+        #?(:clj ^ints nxt :cljs nxt)    (csr/make-ints num-arcs)
+        #?(:clj ^doubles cap :cljs cap) (csr/make-doubles num-arcs)]
+    (loop [i 0]
+      (when (< i n)
+        (aset head i (int -1))
+        (recur (inc i))))
+    ;; Pass 2: populate forward (even) and reverse (odd) residual arcs
+    (loop [u 0 ei 0]
+      (when (< u n)
+        (let [lo  (aget out-off u)
+              hi  (aget out-off (inc u))
+              ei' (loop [k lo e-idx ei]
+                    (if (< k hi)
+                      (let [v (aget out-tgt k)
+                            w (if unw? 1.0 (aget out-w k))]
+                        (if (and (not= u v) (pos? w))
+                          (let [e0 (int e-idx)
+                                e1 (int (inc e0))]
+                            (aset to e0 v)
+                            (aset cap e0 w)
+                            (aset nxt e0 (aget head u))
+                            (aset head u e0)
+                            (aset to e1 (int u))
+                            (aset cap e1 0.0)
+                            (aset nxt e1 (aget head v))
+                            (aset head v e1)
+                            (recur (inc k) (+ e0 2)))
+                          (recur (inc k) e-idx)))
+                      e-idx))]
+          (recur (inc u) (long ei')))))
+    (let [nodes-map (loop [i 0 mp (transient {})]
+                      (if (< i n)
+                        (recur (inc i) (assoc! mp (if (some? ns) (nth ns i) i) nil))
+                        (persistent! mp)))
+          idx->node (if (some? ns) #(nth ns %) identity)]
+      (run-dinic-arrays! n s-idx t-idx unw? idx->node nodes-map
+                         head to nxt cap source sink))))
 
 (defn- dinic-numeric-fast
   "Flat-array Dinic's max-flow for default numeric capacities.
@@ -195,8 +383,8 @@
                     (if (< i n)
                       (recur (inc i) (assoc! m (nth nodes i) i))
                       (persistent! m)))
-        s-idx     (int (get node->idx source))
-        t-idx     (int (get node->idx sink))
+        s-idx     (long (get node->idx source))
+        t-idx     (long (get node->idx sink))
         ;; First pass: validate numeric capacities & count positive non-loop arcs
         [m all-int? ok?]
         (reduce-kv
@@ -216,13 +404,10 @@
          out-edges)]
     (when ok?
       (let [num-arcs (* 2 m)
-            #?(:clj ^ints head :cljs head)   (make-ints n)
-            #?(:clj ^ints to :cljs to)       (make-ints num-arcs)
-            #?(:clj ^ints nxt :cljs nxt)     (make-ints num-arcs)
-            #?(:clj ^doubles cap :cljs cap)  (make-doubles num-arcs)
-            #?(:clj ^ints level :cljs level) (make-ints n)
-            #?(:clj ^ints ptr :cljs ptr)     (make-ints n)
-            #?(:clj ^ints q-arr :cljs q-arr) (make-ints n)]
+            #?(:clj ^ints head :cljs head)  (csr/make-ints n)
+            #?(:clj ^ints to :cljs to)      (csr/make-ints num-arcs)
+            #?(:clj ^ints nxt :cljs nxt)    (csr/make-ints num-arcs)
+            #?(:clj ^doubles cap :cljs cap) (csr/make-doubles num-arcs)]
         (loop [i 0]
           (when (< i n)
             (aset head i (int -1))
@@ -251,92 +436,8 @@
               nbrs)))
          0
          out-edges)
-        (letfn [(bfs! []
-                  (loop [i 0]
-                    (when (< i n)
-                      (aset level i (int -1))
-                      (recur (inc i))))
-                  (aset level s-idx (int 0))
-                  (aset q-arr 0 s-idx)
-                  (loop [qh 0 qt 1]
-                    (if (< qh qt)
-                      (let [u   (aget q-arr qh)
-                            du1 (int (inc (aget level u)))
-                            qt' (loop [e (aget head u) tail qt]
-                                  (if (= e -1)
-                                    tail
-                                    (let [v (aget to e)]
-                                      (if (and (= (aget level v) -1)
-                                               (pos? (aget cap e)))
-                                        (do
-                                          (aset level v du1)
-                                          (aset q-arr tail v)
-                                          (recur (aget nxt e) (inc tail)))
-                                        (recur (aget nxt e) tail)))))]
-                        (recur (inc qh) (long qt')))
-                      (not= (aget level t-idx) -1))))
-                (dfs! [u pushed]
-                  (if (or (== u t-idx) (<= pushed 0.0))
-                    pushed
-                    (let [du1 (inc (aget level u))]
-                      (loop [e (aget ptr u)]
-                        (if (== e -1)
-                          0.0
-                          (let [v (aget to e)
-                                c (aget cap e)]
-                            (if (and (== (aget level v) du1) (pos? c))
-                              (let [tr (dfs! v (if (< c pushed) c pushed))]
-                                (if (pos? tr)
-                                  (do
-                                    (aset cap e (- c tr))
-                                    (let [re (bit-xor e 1)]
-                                      (aset cap re (+ (aget cap re) tr)))
-                                    tr)
-                                  (let [ne (aget nxt e)]
-                                    (aset ptr u ne)
-                                    (recur ne))))
-                              (let [ne (aget nxt e)]
-                                (aset ptr u ne)
-                                (recur ne)))))))))]
-          (let [inf     #?(:clj Double/POSITIVE_INFINITY :cljs js/Infinity)
-                total-d
-                (loop [total 0.0]
-                  (if-not (bfs!)
-                    total
-                    (do
-                      (loop [i 0]
-                        (when (< i n)
-                          (aset ptr i (aget head i))
-                          (recur (inc i))))
-                      (let [phase-flow
-                            (loop [pf 0.0]
-                              (let [pushed (dfs! s-idx inf)]
-                                (if (pos? pushed)
-                                  (recur (+ pf pushed))
-                                  pf)))]
-                        (recur (+ total phase-flow))))))
-                ;; Reconstruct residual graph once from final positive capacities
-                res-g
-                (loop [u 0 g-acc (model/->Graph :directed (:nodes g) {} {})]
-                  (if (< u n)
-                    (let [unode (nth nodes u)
-                          g'    (loop [e (aget head u) ga g-acc]
-                                  (if (= e -1)
-                                    ga
-                                    (let [c (aget cap e)]
-                                      (if (pos? c)
-                                        (let [vnode (nth nodes (aget to e))
-                                              val   (if all-int? (long c) c)]
-                                          (recur (aget nxt e)
-                                                 (model/add-edge-with-combine ga unode vnode val +)))
-                                        (recur (aget nxt e) ga)))))]
-                      (recur (inc u) g'))
-                    g-acc))]
-            {:max-flow       (if all-int? (long total-d) total-d)
-             :residual-graph res-g
-             :source         source
-             :sink           sink
-             :algorithm      :dinic}))))))
+        (run-dinic-arrays! n s-idx t-idx all-int? #(nth nodes %) (:nodes g)
+                           head to nxt cap source sink)))))
 
 (defn- dinic-generic
   [g source sink zero add sub cmp]
@@ -366,19 +467,22 @@
   ([g source sink]
    (dinic g source sink {}))
   ([g source sink opts]
-   (let [zero (get opts :zero 0)
-         add  (get opts :add +)
-         sub  (get opts :subtract -)
-         cmp  (get opts :compare compare)]
+   (let [zero    (get opts :zero 0)
+         add     (get opts :add +)
+         sub     (get opts :subtract -)
+         cmp     (get opts :compare compare)
+         is-csr? (csr/csr? g)]
      (cond
        (or (= source sink)
-           (not (model/has-node? g source))
-           (not (model/has-node? g sink)))
+           (not (if is-csr? (csr/has-node? g source) (model/has-node? g source)))
+           (not (if is-csr? (csr/has-node? g sink) (model/has-node? g sink))))
        (make-result g (init-residual g zero cmp) zero source sink :dinic)
 
        (and (number? zero) (zero? zero) (= add +) (= sub -) (= cmp compare))
-       (or (dinic-numeric-fast g source sink)
-           (dinic-generic g source sink zero add sub cmp))
+       (if is-csr?
+         (dinic-csr-fast g source sink)
+         (or (dinic-numeric-fast g source sink)
+             (dinic-generic g source sink zero add sub cmp)))
 
        :else
        (dinic-generic g source sink zero add sub cmp)))))
@@ -402,11 +506,12 @@
          cmp  (get opts :compare compare)
          res0 (init-residual g zero cmp)]
      (if (or (= source sink)
-             (not (model/has-node? g source))
-             (not (model/has-node? g sink)))
+             (not (if (csr/csr? g) (csr/has-node? g source) (model/has-node? g source)))
+             (not (if (csr/csr? g) (csr/has-node? g sink) (model/has-node? g sink))))
        (make-result g res0 zero source sink :push-relabel)
-       (let [n         (model/order g)
-             heights0  (assoc (zipmap (keys (:nodes g)) (repeat 0)) source n)
+       (let [is-csr?   (csr/csr? g)
+             n         (if is-csr? (:n g) (model/order g))
+             heights0  (assoc (zipmap (if is-csr? (csr/nodes g) (keys (:nodes g))) (repeat 0)) source n)
              ;; Saturate all outgoing edges from source
              [res1 excess1 active-q1 in-q1]
              (reduce-kv (fn [[r ex aq iq] v cap]

@@ -4,6 +4,7 @@
    - `successive-shortest-path`: Johnson potentials + Dijkstra augmenting paths
    - `network-simplex`: Primal Spanning-Tree Network Simplex"
   (:require [clojure.math :as math]
+            [jaal.csr :as csr]
             [jaal.internal.pairing-heap :as pq]
             [jaal.model :as model]))
 
@@ -20,28 +21,65 @@
 
 (defn- ensure-directed!
   [g fn-name]
-  (when-not (model/directed? g)
+  (when-not (if (csr/csr? g) (csr/directed? g) (model/directed? g))
     (throw (ex-info (str fn-name " expects a directed graph")
                     {:kind (:kind g)}))))
 
 (defn- extract-problem
   [g demand-fn capacity-fn cost-fn]
-  (let [demands (reduce-kv (fn [m u data]
-                             (assoc m u (demand-fn data)))
-                           {}
-                           (:nodes g))
-        bal     (reduce + 0 (vals demands))
-        supply  (reduce (fn [s d] (if (neg? d) (+ s (- d)) s)) 0 (vals demands))
-        arcs    (vec (for [[u nbrs] (:out-edges g)
-                           [v data] nbrs
-                           :when    (not= u v)
-                           :let     [cap (capacity-fn data)]
-                           :when    (pos? cap)]
-                       {:from u :to v :cap cap :cost (cost-fn data)}))]
-    {:demands demands
-     :balance bal
-     :supply  supply
-     :arcs    arcs}))
+  (if (csr/csr? g)
+    (let [n  (long (:n g))
+          ns (:nodes g)
+          #?(:clj ^ints out-off :cljs out-off) (:out-offsets g)
+          #?(:clj ^ints out-tgt :cljs out-tgt) (:out-targets g)
+          #?(:clj ^doubles out-w :cljs out-w)  (:out-weights g)
+          demands (loop [i 0 m (transient {})]
+                    (if (< i n)
+                      (let [u (if (some? ns) (nth ns i) i)]
+                        (recur (inc i) (assoc! m u (demand-fn u))))
+                      (persistent! m)))
+          bal     (reduce + 0 (vals demands))
+          supply  (reduce (fn [s d] (if (neg? d) (+ s (- d)) s)) 0 (vals demands))
+          arcs    (loop [u 0 acc (transient [])]
+                    (if (< u n)
+                      (let [u-id (if (some? ns) (nth ns u) u)
+                            lo   (aget out-off u)
+                            hi   (aget out-off (inc u))
+                            acc' (loop [k lo a acc]
+                                   (if (< k hi)
+                                     (let [v (aget out-tgt k)]
+                                       (if (= u v)
+                                         (recur (inc k) a)
+                                         (let [w   (if (some? out-w) (aget out-w k) 1)
+                                               cap (capacity-fn w)]
+                                           (if (pos? cap)
+                                             (let [v-id (if (some? ns) (nth ns v) v)]
+                                               (recur (inc k)
+                                                      (conj! a {:from u-id :to v-id :cap cap :cost (cost-fn w)})))
+                                             (recur (inc k) a)))))
+                                     a))]
+                        (recur (inc u) acc'))
+                      (persistent! acc)))]
+      {:demands demands
+       :balance bal
+       :supply  supply
+       :arcs    arcs})
+    (let [demands (reduce-kv (fn [m u data]
+                               (assoc m u (demand-fn data)))
+                             {}
+                             (:nodes g))
+          bal     (reduce + 0 (vals demands))
+          supply  (reduce (fn [s d] (if (neg? d) (+ s (- d)) s)) 0 (vals demands))
+          arcs    (vec (for [[u nbrs] (:out-edges g)
+                             [v data] nbrs
+                             :when    (not= u v)
+                             :let     [cap (capacity-fn data)]
+                             :when    (pos? cap)]
+                         {:from u :to v :cap cap :cost (cost-fn data)}))]
+      {:demands demands
+       :balance bal
+       :supply  supply
+       :arcs    arcs})))
 
 ;; =============================================================================
 ;; Successive Shortest Path (Potentials + Dijkstra)
@@ -201,11 +239,6 @@
 ;; Primal Network Simplex (Block-Search Pricing + Incremental Tree Updates)
 ;; =============================================================================
 
-(defn- make-ints
-  [n]
-  #?(:clj  (int-array n)
-     :cljs (js/Int32Array. n)))
-
 (defn- make-objs
   [n]
   #?(:clj  (object-array n)
@@ -248,29 +281,29 @@
                big-cap    (+ supply (reduce + 1 (map :cap arcs)))
                ;; Arc arrays (0..orig-cnt-1 real, orig-cnt..total-arcs-1 artificial)
                ;; state: +1 = LOWER (at 0), 0 = TREE, -1 = UPPER (at cap)
-               #?(:clj ^ints a-src :cljs a-src)       (make-ints total-arcs)
-               #?(:clj ^ints a-dst :cljs a-dst)       (make-ints total-arcs)
-               #?(:clj ^ints a-state :cljs a-state)   (make-ints total-arcs)
+               #?(:clj ^ints a-src :cljs a-src)       (csr/make-ints total-arcs)
+               #?(:clj ^ints a-dst :cljs a-dst)       (csr/make-ints total-arcs)
+               #?(:clj ^ints a-state :cljs a-state)   (csr/make-ints total-arcs)
                #?(:clj ^objects a-cap :cljs a-cap)    (make-objs total-arcs)
                #?(:clj ^objects a-cost :cljs a-cost)  (make-objs total-arcs)
                #?(:clj ^objects a-flow :cljs a-flow)  (make-objs total-arcs)
                ;; Spanning-tree arrays (0..n-1 real vertices, n = root)
-               #?(:clj ^ints parent :cljs parent)         (make-ints num-nodes)
-               #?(:clj ^ints pred-arc :cljs pred-arc)     (make-ints num-nodes)
-               #?(:clj ^ints pred-dir :cljs pred-dir)     (make-ints num-nodes)
-               #?(:clj ^ints thread :cljs thread)         (make-ints num-nodes)
-               #?(:clj ^ints rev-thread :cljs rev-thread) (make-ints num-nodes)
-               #?(:clj ^ints succ-num :cljs succ-num)     (make-ints num-nodes)
-               #?(:clj ^ints last-succ :cljs last-succ)   (make-ints num-nodes)
+               #?(:clj ^ints parent :cljs parent)         (csr/make-ints num-nodes)
+               #?(:clj ^ints pred-arc :cljs pred-arc)     (csr/make-ints num-nodes)
+               #?(:clj ^ints pred-dir :cljs pred-dir)     (csr/make-ints num-nodes)
+               #?(:clj ^ints thread :cljs thread)         (csr/make-ints num-nodes)
+               #?(:clj ^ints rev-thread :cljs rev-thread) (csr/make-ints num-nodes)
+               #?(:clj ^ints succ-num :cljs succ-num)     (csr/make-ints num-nodes)
+               #?(:clj ^ints last-succ :cljs last-succ)   (csr/make-ints num-nodes)
                #?(:clj ^objects pi :cljs pi)              (make-objs num-nodes)
                ;; Temporary stem buffers for tree re-rooting
-               #?(:clj ^ints stem-nodes :cljs stem-nodes) (make-ints num-nodes)
-               #?(:clj ^ints stem-old-sz :cljs stem-old-sz) (make-ints num-nodes)
-               #?(:clj ^ints stem-orig-last :cljs stem-orig-last) (make-ints num-nodes)
-               #?(:clj ^ints stem-orig-rev :cljs stem-orig-rev) (make-ints num-nodes)
-               #?(:clj ^ints stem-orig-after :cljs stem-orig-after) (make-ints num-nodes)
-               #?(:clj ^ints stem-par-arc :cljs stem-par-arc) (make-ints num-nodes)
-               #?(:clj ^ints stem-par-dir :cljs stem-par-dir) (make-ints num-nodes)
+               #?(:clj ^ints stem-nodes :cljs stem-nodes) (csr/make-ints num-nodes)
+               #?(:clj ^ints stem-old-sz :cljs stem-old-sz) (csr/make-ints num-nodes)
+               #?(:clj ^ints stem-orig-last :cljs stem-orig-last) (csr/make-ints num-nodes)
+               #?(:clj ^ints stem-orig-rev :cljs stem-orig-rev) (csr/make-ints num-nodes)
+               #?(:clj ^ints stem-orig-after :cljs stem-orig-after) (csr/make-ints num-nodes)
+               #?(:clj ^ints stem-par-arc :cljs stem-par-arc) (csr/make-ints num-nodes)
+               #?(:clj ^ints stem-par-dir :cljs stem-par-dir) (csr/make-ints num-nodes)
                block-size (long (max 16 (min total-arcs (long (math/sqrt (* 2.0 (double total-arcs)))))))]
            ;; Populate original arcs
            (loop [i 0]

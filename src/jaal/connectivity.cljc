@@ -10,8 +10,75 @@
             [jaal.connectivity.impl.k-core :as k-core-ns]
             [jaal.connectivity.reachability :as reachability]
             [jaal.connectivity.scc :as scc]
+            [jaal.csr :as csr]
             [jaal.internal.queue :as q]
             [jaal.model :as model]))
+
+(defn- csr-bfs-components
+  "Zero-allocation primitive-array BFS over a `CSRGraph` finding connected /
+   weakly-connected components in O(V + E) time."
+  [g]
+  (let [n      (long (:n g))
+        undir? (csr/undirected? g)
+        bi     (if undir? g (csr/ensure-bidirectional g))
+        ns     (:nodes bi)
+        #?(:clj ^ints out-off :cljs out-off) (:out-offsets bi)
+        #?(:clj ^ints out-tgt :cljs out-tgt) (:out-targets bi)
+        #?(:clj ^ints in-off :cljs in-off)   (:in-offsets bi)
+        #?(:clj ^ints in-tgt :cljs in-tgt)   (:in-targets bi)
+        #?(:clj ^bytes vis :cljs vis)        (csr/make-bytes n)
+        #?(:clj ^ints q-arr :cljs q-arr)     (csr/make-ints n)]
+    (loop [start 0
+           comps (transient [])]
+      (if (< start n)
+        (if (zero? (aget vis start))
+          (do
+            (aset vis start (byte 1))
+            (aset q-arr 0 (int start))
+            (let [cnt
+                  (loop [head 0 tail 1]
+                    (if (< head tail)
+                      (let [u     (aget q-arr head)
+                            lo    (aget out-off u)
+                            hi    (aget out-off (inc u))
+                            tail1 (loop [k lo t tail]
+                                    (if (< k hi)
+                                      (let [v (aget out-tgt k)]
+                                        (if (zero? (aget vis v))
+                                          (do
+                                            (aset vis v (byte 1))
+                                            (aset q-arr t v)
+                                            (recur (inc k) (inc t)))
+                                          (recur (inc k) t)))
+                                      t))
+                            tail2 (if undir?
+                                    tail1
+                                    (let [ilo (aget in-off u)
+                                          ihi (aget in-off (inc u))]
+                                      (loop [k ilo t tail1]
+                                        (if (< k ihi)
+                                          (let [v (aget in-tgt k)]
+                                            (if (zero? (aget vis v))
+                                              (do
+                                                (aset vis v (byte 1))
+                                                (aset q-arr t v)
+                                                (recur (inc k) (inc t)))
+                                              (recur (inc k) t)))
+                                          t))))]
+                        (recur (inc head) (long tail2)))
+                      tail))
+                  comp (if (some? ns)
+                         (loop [i 0 acc (transient [])]
+                           (if (< i cnt)
+                             (recur (inc i) (conj! acc (nth ns (aget q-arr i))))
+                             (persistent! acc)))
+                         (loop [i 0 acc (transient [])]
+                           (if (< i cnt)
+                             (recur (inc i) (conj! acc (aget q-arr i)))
+                             (persistent! acc))))]
+              (recur (inc start) (conj! comps comp))))
+          (recur (inc start) comps))
+        (persistent! comps)))))
 
 (defn- bfs-components
   [g neighbor-fn]
@@ -44,13 +111,17 @@
 
    Returns a vector of component vectors. Time complexity: O(V + E)."
   [g]
-  (bfs-components g #(model/neighbor-ids g %)))
+  (if (csr/csr? g)
+    (csr-bfs-components g)
+    (bfs-components g #(model/neighbor-ids g %))))
 
 (defn weakly-connected-components
   "Finds all weakly connected components of `g` (ignoring edge direction).
    Returns a vector of component vectors. Time complexity: O(V + E)."
   [g]
-  (bfs-components g #(model/neighbor-ids g %)))
+  (if (csr/csr? g)
+    (csr-bfs-components g)
+    (bfs-components g #(model/neighbor-ids g %))))
 
 (defn connected?
   "Returns true if `g` is empty or has a single (weakly) connected component."

@@ -1,8 +1,11 @@
 (ns jaal.csr-test
   (:require [clojure.test :refer [deftest is testing]]
             [jaal.centrality :as cent]
+            [jaal.community :as comm]
+            [jaal.connectivity :as conn]
             [jaal.core :as jaal]
             [jaal.csr :as csr]
+            [jaal.flow :as flow]
             [jaal.generator.classic :as classic]
             [jaal.pathfinding :as pf]
             [jaal.traversal :as trav]))
@@ -246,3 +249,208 @@
     (is (maps-approx= (cent/katz gd) (cent/katz cd) 1e-6))
     (is (maps-approx= (cent/closeness gd) (cent/closeness cd) 1e-6))
     (is (maps-approx= (cent/harmonic gd) (cent/harmonic cd) 1e-6))))
+
+(deftest csr-connectivity-fast-paths-test
+  (testing "connected / weakly-connected components and connected?"
+    (let [gu (-> (jaal/undirected)
+                 (jaal/add-node :solo)
+                 (jaal/add-edges [[:a :b] [:b :c] [:d :e]]))
+          cu (csr/from-graph gu)
+          gd (-> (jaal/directed)
+                 (jaal/add-node 5)
+                 (jaal/add-edges [[0 1] [2 1] [3 4]]))
+          cd (csr/from-graph gd {:bidirectional? false})]
+      (is (= (set (map set (conn/connected-components gu)))
+             (set (map set (conn/connected-components cu)))))
+      (is (= (set (map set (conn/weakly-connected-components gd)))
+             (set (map set (conn/weakly-connected-components cd)))))
+      (is (not (conn/connected? cu)))
+      (is (conn/connected? (csr/from-edges :undirected 3 [[0 1] [1 2]])))
+      (is (conn/connected? (csr/from-edges :directed 0 [])))))
+
+  (testing "Tarjan, Kosaraju, and condensation on directed CSR"
+    (let [g  (-> (jaal/directed)
+                 (jaal/add-node :z)
+                 (jaal/add-edges [[:a :b] [:b :c] [:c :a]
+                                  [:c :d] [:d :e] [:e :d]
+                                  [:e :f]]))
+          c  (csr/from-graph g)
+          c1 (csr/from-graph g {:bidirectional? false})
+          tg (set (map set (conn/tarjan g)))
+          tc (set (map set (conn/tarjan c)))
+          kc (set (map set (conn/kosaraju c1)))]
+      (is (= tg tc))
+      (is (= tg kc))
+      (let [cg (conn/condensation g)
+            cc (conn/condensation c)]
+        (is (= (count (:sccs cg)) (count (:sccs cc))))
+        (is (= (set (map set (:sccs cg))) (set (map set (:sccs cc)))))
+        (is (= (jaal/edge-count (:graph (:dag cg)))
+               (jaal/edge-count (:graph (:dag cc))))))))
+
+  (testing "bridges, articulation points, biconnected components, and block-cut-tree"
+    (let [g (-> (classic/barbell 4 2)
+                (jaal/add-edge 0 0 1)
+                (jaal/add-node 99))
+          c (csr/from-graph g)
+          bg (conn/bridges-and-articulation-points g)
+          bc (conn/bridges-and-articulation-points c)]
+      (is (= (set (map set (:bridges bg)))
+             (set (map set (:bridges bc)))))
+      (is (= (:articulation-points bg) (:articulation-points bc)))
+      (is (= (set (conn/biconnected-components g))
+             (set (conn/biconnected-components c))))
+      (is (= (:cut-vertices (conn/block-cut-tree g))
+             (:cut-vertices (conn/block-cut-tree c))))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (conn/bridges (csr/from-edges :directed 2 [[0 1]]))))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (conn/biconnected-components (csr/from-edges :directed 2 [[0 1]]))))))
+
+  (testing "k-core, core-numbers, degeneracy, and shell-decomposition"
+    (let [g (-> (classic/barbell 5 2)
+                (jaal/add-edge 0 0 1)
+                (jaal/add-node 50))
+          c (csr/from-graph g)]
+      (is (= (conn/core-numbers g) (conn/core-numbers c)))
+      (is (= (conn/degeneracy g) (conn/degeneracy c)))
+      (is (= (conn/shell-decomposition g) (conn/shell-decomposition c)))
+      (let [kg (conn/k-core g 3)
+            kc (conn/k-core c 3)]
+        (is (= (set (jaal/nodes kg)) (set (jaal/nodes kc))))
+        (is (= (jaal/edge-count kg) (jaal/edge-count kc))))
+      (is (= {} (conn/core-numbers (csr/from-edges :undirected 0 []))))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (conn/core-numbers (csr/from-edges :directed 2 [[0 1]]))))))
+
+  (testing "reachability counts and estimates on acyclic and cyclic CSR"
+    (let [dag-g (jaal/from-edges :directed [[:a :b] [:a :c] [:b :d] [:c :d]])
+          dag-c (csr/from-graph dag-g)
+          cyc-g (jaal/from-edges :directed [[0 1] [1 2] [2 0] [2 3]])
+          cyc-c (csr/from-graph cyc-g)]
+      (is (= (conn/reachability-counts dag-g :descendants)
+             (conn/reachability-counts dag-c :descendants)))
+      (is (= (conn/reachability-counts dag-g :ancestors)
+             (conn/reachability-counts dag-c :ancestors)))
+      (is (= (conn/reachability-counts cyc-g :descendants)
+             (conn/reachability-counts cyc-c :descendants)))
+      (is (= (set (keys (conn/reachability-counts-estimate cyc-g :descendants)))
+             (set (keys (conn/reachability-counts-estimate cyc-c :descendants))))))))
+
+(deftest csr-flow-fast-paths-test
+  (testing "Dinic, Edmonds-Karp, Push-Relabel, and s-t min-cut on weighted & unweighted CSR"
+    (let [g  (jaal/from-edges :directed [[:s :a 10] [:s :b 5] [:a :b 15]
+                                         [:a :t 10] [:b :t 10] [:a :a 7]])
+          c  (csr/from-graph g)
+          cu (csr/from-edges :directed 4 [[0 1] [0 2] [1 3] [2 3]])]
+      (is (approx= (:max-flow (flow/dinic g :s :t))
+                   (:max-flow (flow/dinic c :s :t))
+                   1e-9))
+      (is (approx= (:max-flow (flow/edmonds-karp g :s :t))
+                   (:max-flow (flow/edmonds-karp c :s :t))
+                   1e-9))
+      (is (approx= (:max-flow (flow/push-relabel g :s :t))
+                   (:max-flow (flow/push-relabel c :s :t))
+                   1e-9))
+      (is (= 2 (:max-flow (flow/max-flow cu 0 3))))
+      (is (= 0 (:max-flow (flow/dinic c :s :s))))
+      (is (= 0 (:max-flow (flow/dinic c :s :missing))))
+      (let [mc-g (flow/s-t-min-cut g :s :t)
+            mc-c (flow/s-t-min-cut c :s :t)]
+        (is (approx= (:cut-value mc-g) (:cut-value mc-c) 1e-9))
+        (is (= (set (jaal/nodes g)) (into (:source-side mc-c) (:sink-side mc-c)))))))
+
+  (testing "Stoer-Wagner, Karger-Stein, and Gomory-Hu tree on undirected CSR"
+    (let [g (jaal/from-edges :undirected [[:a :b 3] [:b :c 3] [:a :c 3]
+                                          [:c :d 1]
+                                          [:d :e 4] [:e :f 4] [:d :f 4]])
+          c (csr/from-graph g)]
+      (is (approx= (:cut-value (flow/stoer-wagner g))
+                   (:cut-value (flow/stoer-wagner c))
+                   1e-9))
+      (is (approx= 1.0 (:cut-value (flow/karger-stein c {:seed 42 :trials 8})) 1e-9))
+      (let [gh-g (flow/gomory-hu-tree g)
+            gh-c (flow/gomory-hu-tree c)]
+        (is (approx= (flow/min-cut-query gh-g :a :f)
+                     (flow/min-cut-query gh-c :a :f)
+                     1e-9))
+        (is (approx= (flow/min-cut-query gh-g :a :b)
+                     (flow/min-cut-query gh-c :a :b)
+                     1e-9)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (flow/stoer-wagner (csr/from-edges :directed 2 [[0 1]]))))))
+
+  (testing "min-cost flow with custom extractors on CSRGraph"
+    (let [c       (csr/from-edges :directed 3 [[0 1 5.0] [1 2 5.0] [0 2 2.0]])
+          demands {0 -4 1 0 2 4}
+          costs   (fn [w] (if (= w 2.0) 1.0 2.0))
+          ssp     (flow/successive-shortest-path c demands identity costs)
+          nsx     (flow/network-simplex c demands identity costs)]
+      (is (some? ssp))
+      (is (some? nsx))
+      (is (approx= (:cost ssp) (:cost nsx) 1e-9)))))
+
+(deftest csr-community-fast-paths-test
+  (testing "triangles, clustering, transitivity, density, and modularity on undirected & directed CSR"
+    (let [gu (-> (classic/barbell 5 2)
+                 (jaal/add-edge 0 0 1)
+                 (jaal/add-node 99))
+          cu (csr/from-graph gu)
+          gd (jaal/from-edges :directed [[:a :b 2.0] [:b :c 3.0] [:c :a 1.0]
+                                         [:a :c 4.0] [:c :d 5.0] [:a :a 2.0]])
+          cd (csr/from-graph gd)
+          part {0 0 1 0 2 0 3 0 4 0 5 1 6 1 7 1 8 1 9 1 10 1 11 1 99 2}
+          part-d {:a 0 :b 0 :c 0 :d 1}]
+      (is (= (comm/triangles-per-node gu) (comm/triangles-per-node cu)))
+      (is (= (comm/count-triangles gu) (comm/count-triangles cu)))
+      (is (approx= (comm/clustering-coefficient gu 0) (comm/clustering-coefficient cu 0) 1e-9))
+      (is (approx= (comm/clustering-coefficient gu 99) (comm/clustering-coefficient cu 99) 1e-9))
+      (is (= 0.0 (comm/clustering-coefficient cu :missing)))
+      (is (approx= (comm/average-clustering-coefficient gu)
+                   (comm/average-clustering-coefficient cu)
+                   1e-9))
+      (is (approx= (comm/transitivity gu) (comm/transitivity cu) 1e-9))
+      (is (approx= (comm/density gu) (comm/density cu) 1e-9))
+      (is (approx= (comm/community-density gu #{0 1 2 3 4})
+                   (comm/community-density cu #{0 1 2 3 4})
+                   1e-9))
+      (is (approx= (comm/modularity gu part) (comm/modularity cu part) 1e-9))
+      (is (approx= (comm/modularity gu part {:resolution 1.5})
+                   (comm/modularity cu part {:resolution 1.5})
+                   1e-9))
+      ;; Directed CSR parity
+      (is (= (comm/triangles-per-node gd) (comm/triangles-per-node cd)))
+      (is (= (comm/count-triangles gd) (comm/count-triangles cd)))
+      (is (approx= (comm/average-clustering-coefficient gd)
+                   (comm/average-clustering-coefficient cd)
+                   1e-9))
+      (is (approx= (comm/transitivity gd) (comm/transitivity cd) 1e-9))
+      (is (approx= (comm/density gd) (comm/density cd) 1e-9))
+      (is (approx= (comm/modularity gd part-d) (comm/modularity cd part-d) 1e-9))))
+
+  (testing "label-propagation, Louvain, and Leiden on CSRGraph"
+    (let [g (classic/barbell 6 1)
+          c (csr/from-graph g)
+          lpa-c (comm/label-propagation c {:seed 7})
+          lou-c (comm/louvain c {:seed 7})
+          lei-c (comm/leiden c {:seed 7})]
+      (is (= (set (jaal/nodes g)) (set (keys (:assignments lpa-c)))))
+      (is (= (set (jaal/nodes g)) (set (keys (:assignments lou-c)))))
+      (is (= (set (jaal/nodes g)) (set (keys (:assignments lei-c)))))
+      (is (> (comm/modularity c lou-c) 0.35))
+      (is (> (comm/modularity c lei-c) 0.35))
+      (is (= (comm/for-node lou-c 0) (comm/for-node lou-c 1)))
+      (is (not= (comm/for-node lou-c 0) (comm/for-node lou-c 7)))
+      (is (= (comm/for-node lei-c 0) (comm/for-node lei-c 1)))
+      (is (not= (comm/for-node lei-c 0) (comm/for-node lei-c 7)))
+      ;; Hierarchical levels
+      (is (pos? (count (:levels (comm/louvain-hierarchical c {:seed 7})))))
+      (is (pos? (count (:levels (comm/leiden-hierarchical c {:seed 7})))))
+      ;; Empty and edgeless CSR
+      (let [empty-c (csr/from-edges :undirected 0 [])
+            iso-c   (csr/from-edges :undirected 3 [])]
+        (is (= 0 (:num-communities (comm/label-propagation empty-c {:seed 1}))))
+        (is (= 0 (:num-communities (comm/louvain empty-c {:seed 1}))))
+        (is (= 0 (:num-communities (comm/leiden empty-c {:seed 1}))))
+        (is (= 3 (:num-communities (comm/louvain iso-c {:seed 1}))))
+        (is (= 3 (:num-communities (comm/leiden iso-c {:seed 1}))))))))

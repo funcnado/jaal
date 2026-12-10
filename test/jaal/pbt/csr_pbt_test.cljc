@@ -10,8 +10,11 @@
             #?(:clj  [clojure.test.check.properties :as prop]
                :cljs [clojure.test.check.properties :as prop :include-macros true])
             [jaal.centrality :as cent]
+            [jaal.community :as comm]
+            [jaal.connectivity :as conn]
             [jaal.core :as jaal]
             [jaal.csr :as csr]
+            [jaal.flow :as flow]
             [jaal.pathfinding :as pf]
             [jaal.pbt.generators :as g]
             [jaal.traversal :as trav]))
@@ -144,3 +147,92 @@
                  hc (cent/hits c)]
              (and (maps-approx= (:hubs hg) (:hubs hc) 1e-6)
                   (maps-approx= (:authorities hg) (:authorities hc) 1e-6)))))))
+
+(defspec csr-connectivity-matches-graph-connectivity 80
+  (prop/for-all [g g/gen-graph]
+    (let [c (csr/from-graph g)]
+      (and (= (set (map set (conn/weakly-connected-components g)))
+              (set (map set (conn/weakly-connected-components c))))
+           (= (conn/connected? g) (conn/connected? c))
+           (= (set (map set (conn/tarjan g)))
+              (set (map set (conn/tarjan c))))
+           (= (set (map set (conn/kosaraju g)))
+              (set (map set (conn/kosaraju c))))
+           (= (conn/reachability-counts g :descendants)
+              (conn/reachability-counts c :descendants))
+           (if (jaal/undirected? g)
+             (let [bg (conn/bridges-and-articulation-points g)
+                   bc (conn/bridges-and-articulation-points c)]
+               (and (= (set (map set (:bridges bg)))
+                       (set (map set (:bridges bc))))
+                    (= (:articulation-points bg) (:articulation-points bc))
+                    (= (set (conn/biconnected-components g))
+                       (set (conn/biconnected-components c)))
+                    (= (conn/core-numbers g) (conn/core-numbers c))
+                    (= (conn/degeneracy g) (conn/degeneracy c))
+                    (= (conn/shell-decomposition g) (conn/shell-decomposition c))))
+             true)))))
+
+(defspec csr-flow-matches-graph-flow 80
+  (prop/for-all [g g/gen-graph]
+    (let [c  (csr/from-graph g)
+          ns (vec (jaal/nodes g))]
+      (if (< (count ns) 2)
+        true
+        (let [s    (first ns)
+              t    (last ns)
+              dg   (flow/dinic g s t)
+              dc   (flow/dinic c s t)
+              eg   (flow/edmonds-karp g s t)
+              ec   (flow/edmonds-karp c s t)
+              pg   (flow/push-relabel g s t)
+              pc   (flow/push-relabel c s t)
+              mc-g (flow/s-t-min-cut g s t)
+              mc-c (flow/s-t-min-cut c s t)]
+          (and (<= (abs (- (double (:max-flow dg)) (double (:max-flow dc)))) 1e-9)
+               (<= (abs (- (double (:max-flow eg)) (double (:max-flow ec)))) 1e-9)
+               (<= (abs (- (double (:max-flow pg)) (double (:max-flow pc)))) 1e-9)
+               (<= (abs (- (double (:cut-value mc-g)) (double (:cut-value mc-c)))) 1e-9)
+               (if (jaal/undirected? g)
+                 (<= (abs (- (double (:cut-value (flow/stoer-wagner g)))
+                             (double (:cut-value (flow/stoer-wagner c)))))
+                     1e-9)
+                 true)))))))
+
+(defspec csr-community-metrics-and-detectors-match-graph 80
+  (prop/for-all [g g/gen-graph]
+    (let [c     (csr/from-graph g)
+          ns    (vec (jaal/nodes g))
+          part  (zipmap ns (map #(mod % 3) (range (count ns))))
+          lpa-c (comm/label-propagation c {:seed 11})
+          lou-c (comm/louvain c {:seed 11})
+          lei-c (comm/leiden c {:seed 11})]
+      (and (= (comm/triangles-per-node g) (comm/triangles-per-node c))
+           (= (comm/count-triangles g) (comm/count-triangles c))
+           (<= (abs (- (comm/average-clustering-coefficient g)
+                       (comm/average-clustering-coefficient c)))
+               1e-9)
+           (<= (abs (- (comm/transitivity g) (comm/transitivity c))) 1e-9)
+           (<= (abs (- (comm/density g) (comm/density c))) 1e-9)
+           (<= (abs (- (comm/modularity g part) (comm/modularity c part))) 1e-9)
+           (every? (fn [u]
+                     (<= (abs (- (comm/clustering-coefficient g u)
+                                 (comm/clustering-coefficient c u)))
+                         1e-9))
+                   ns)
+           (= (set ns) (set (keys (:assignments lpa-c))))
+           (= (set ns) (set (keys (:assignments lou-c))))
+           (= (set ns) (set (keys (:assignments lei-c))))
+           ;; Every Leiden community must be internally connected in the underlying graph
+           (every? (fn [members]
+                     (let [sub (reduce (fn [acc u]
+                                         (reduce (fn [a v]
+                                                   (if (and (not= u v) (contains? members v))
+                                                     (jaal/add-edge a u v 1)
+                                                     a))
+                                                 acc
+                                                 (jaal/neighbor-ids g u)))
+                                       (reduce jaal/add-node (jaal/undirected) members)
+                                       members)]
+                       (conn/connected? sub)))
+                   (vals (:communities lei-c)))))))

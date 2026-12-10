@@ -5,17 +5,15 @@
 
    Uses Brandes' Left-Right Planarity Algorithm (O(V) time, O(V) space) with
    stack-safe iterative traversals and portable typed integer arrays."
-  (:require [jaal.model :as model]
+  (:require [jaal.csr :as csr]
+            [jaal.model :as model]
             [jaal.property.bipartite :as bipartite]))
 
 ;; =============================================================================
 ;; Portable Primitive Int-Array Helpers
 ;; =============================================================================
 
-(defn- make-ints
-  [n]
-  #?(:clj (int-array (int n))
-     :cljs (js/Int32Array. n)))
+(def ^:private make-ints csr/make-ints)
 
 (defn- make-ints-filled
   [n v]
