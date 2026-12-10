@@ -8,6 +8,7 @@
    - `hits` (Kleinberg's Hubs & Authorities)
    - `eigenvector`, `katz`, and `alpha` (Bonacich) centrality"
   (:require [clojure.math :as math]
+            [jaal.csr :as csr]
             [jaal.model :as model]
             [jaal.pathfinding.brandes :as brandes]
             [jaal.pathfinding.impl.dijkstra :as dijkstra]))
@@ -30,21 +31,38 @@
          norm? (get opts :normalized? true)
          _     (when-not (contains? #{:total :out :in} mode)
                  (throw (ex-info (str "Expected :mode :total, :out, or :in, got: " (pr-str mode))
-                                 {:mode mode})))
-         nodes (keys (:nodes g))
-         n     (count nodes)
-         undir? (model/undirected? g)
-         denom (if norm? (double (dec n)) 1.0)]
-     (if (and norm? (<= n 1))
-       (zipmap nodes (repeat 0.0))
-       (reduce (fn [acc u]
-                 (let [cnt (cond
-                             (or undir? (= mode :out)) (model/out-degree g u)
-                             (= mode :in)              (model/in-degree g u)
-                             :else                     (+ (model/in-degree g u) (model/out-degree g u)))]
-                   (assoc acc u (/ (double cnt) denom))))
-               {}
-               nodes)))))
+                                 {:mode mode})))]
+     (if (csr/csr? g)
+       (let [n      (:n g)
+             undir? (csr/undirected? g)
+             bi     (if (or undir? (= mode :out)) g (csr/ensure-bidirectional g))
+             ns     (:nodes bi)
+             denom  (if norm? (double (dec n)) 1.0)]
+         (if (and norm? (<= n 1))
+           (zipmap (csr/nodes bi) (repeat 0.0))
+           (loop [i 0 m (transient {})]
+             (if (< i n)
+               (let [id  (if (some? ns) (nth ns i) i)
+                     cnt (cond
+                           (or undir? (= mode :out)) (csr/out-degree-idx bi i)
+                           (= mode :in)              (csr/in-degree-idx bi i)
+                           :else                     (+ (csr/in-degree-idx bi i) (csr/out-degree-idx bi i)))]
+                 (recur (inc i) (assoc! m id (/ (double cnt) denom))))
+               (persistent! m)))))
+       (let [nodes  (keys (:nodes g))
+             n      (count nodes)
+             undir? (model/undirected? g)
+             denom  (if norm? (double (dec n)) 1.0)]
+         (if (and norm? (<= n 1))
+           (zipmap nodes (repeat 0.0))
+           (reduce (fn [acc u]
+                     (let [cnt (cond
+                                 (or undir? (= mode :out)) (model/out-degree g u)
+                                 (= mode :in)              (model/in-degree g u)
+                                 :else                     (+ (model/in-degree g u) (model/out-degree g u)))]
+                       (assoc acc u (/ (double cnt) denom))))
+                   {}
+                   nodes)))))))
 
 (defn degree-total
   "Convenience alias for `(degree g {:mode :total})`."
@@ -67,8 +85,8 @@
    Time complexity: O(V * (V + E) log V)."
   ([g] (closeness g {}))
   ([g opts]
-   (let [nodes    (keys (:nodes g))
-         n        (count nodes)
+   (let [nodes    (if (csr/csr? g) (csr/nodes g) (keys (:nodes g)))
+         n        (if (csr/csr? g) (:n g) (count nodes))
          to-float (get opts :to-float double)
          wf?      (boolean (get opts :wf-improved? false))]
      (if (<= n 1)
@@ -105,8 +123,8 @@
    Time complexity: O(V * (V + E) log V)."
   ([g] (harmonic g {}))
   ([g opts]
-   (let [nodes    (keys (:nodes g))
-         n        (count nodes)
+   (let [nodes    (if (csr/csr? g) (csr/nodes g) (keys (:nodes g)))
+         n        (if (csr/csr? g) (:n g) (count nodes))
          to-float (get opts :to-float double)]
      (if (<= n 1)
        (zipmap nodes (repeat 0.0))
@@ -206,96 +224,108 @@
 ;; Portable Dense CSR Helpers (Zero-Allocation Spectral / Power-Iteration Core)
 ;; =============================================================================
 
-(defn- make-ints
-  [n]
-  #?(:clj  (int-array n)
-     :cljs (js/Int32Array. n)))
-
-(defn- make-doubles
-  [n]
-  #?(:clj  (double-array n)
-     :cljs (js/Float64Array. n)))
-
-(defn- build-in-csr
-  "Packs graph `g` into dense node indices `0..n-1`, incoming-edge CSR arrays
-   `in-offsets` (`n+1`) / `in-srcs` (`m`), and `out-degs` (`n`)."
+(defn- graph->in-csr
+  "Packs `Graph` `g` into dense node indices `0..n-1`, incoming-edge CSR arrays
+   `in-offsets` (`n+1`) / `in-srcs` (`m`), and `out-degs` (`n`).
+   When `g` is already a `CSRGraph`, reuses its arrays with zero repacking."
   [g]
-  (let [nodes     (vec (keys (:nodes g)))
-        n         (count nodes)
-        out-edges (:out-edges g)
-        in-edges  (:in-edges g)
-        node->idx (loop [i 0 m (transient {})]
-                    (if (< i n)
-                      (recur (inc i) (assoc! m (nth nodes i) i))
-                      (persistent! m)))
-        #?(:clj ^ints in-offsets :cljs in-offsets) (make-ints (inc n))
-        #?(:clj ^ints out-degs :cljs out-degs)     (make-ints n)
-        total-in  (loop [i 0 off 0]
-                    (if (< i n)
-                      (let [u    (nth nodes i)
-                            in-m (get in-edges u)
-                            od   (count (get out-edges u))
-                            id   (count in-m)]
-                        (aset out-degs i (int od))
-                        (aset in-offsets i (int off))
-                        (recur (inc i) (+ off id)))
-                      (do
-                        (aset in-offsets n (int off))
-                        off)))
-        #?(:clj ^ints in-srcs :cljs in-srcs) (make-ints total-in)]
-    (loop [i 0]
-      (when (< i n)
-        (let [u    (nth nodes i)
-              in-m (get in-edges u)]
-          (when (seq in-m)
-            (reduce-kv (fn [pos v _]
-                         (aset in-srcs (int pos) (int (get node->idx v)))
-                         (inc (int pos)))
-                       (aget in-offsets i)
-                       in-m)))
-        (recur (inc i))))
-    {:nodes      nodes
-     :n          n
-     :node->idx  node->idx
-     :in-offsets in-offsets
-     :in-srcs    in-srcs
-     :out-degs   out-degs}))
+  (if (csr/csr? g)
+    (let [bi     (csr/ensure-bidirectional g)
+          n      (long (:n bi))
+          #?(:clj ^ints out-off :cljs out-off) (:out-offsets bi)
+          #?(:clj ^ints o-degs :cljs o-degs)   (csr/make-ints n)]
+      (loop [i 0]
+        (when (< i n)
+          (aset o-degs i (int (- (aget out-off (inc i)) (aget out-off i))))
+          (recur (inc i))))
+      {:nodes      (:nodes bi)
+       :n          n
+       :node->idx  (:node->idx bi)
+       :in-offsets (:in-offsets bi)
+       :in-srcs    (:in-targets bi)
+       :out-degs   o-degs})
+    (let [nodes     (vec (keys (:nodes g)))
+          n         (count nodes)
+          out-edges (:out-edges g)
+          in-edges  (:in-edges g)
+          node->idx (loop [i 0 m (transient {})]
+                      (if (< i n)
+                        (recur (inc i) (assoc! m (nth nodes i) i))
+                        (persistent! m)))
+          #?(:clj ^ints in-offsets :cljs in-offsets) (csr/make-ints (inc n))
+          #?(:clj ^ints out-degs :cljs out-degs)     (csr/make-ints n)
+          total-in  (loop [i 0 off 0]
+                      (if (< i n)
+                        (let [u    (nth nodes i)
+                              in-m (get in-edges u)
+                              od   (count (get out-edges u))
+                              id   (count in-m)]
+                          (aset out-degs i (int od))
+                          (aset in-offsets i (int off))
+                          (recur (inc i) (+ off id)))
+                        (do
+                          (aset in-offsets n (int off))
+                          off)))
+          #?(:clj ^ints in-srcs :cljs in-srcs) (csr/make-ints total-in)]
+      (loop [i 0]
+        (when (< i n)
+          (let [u    (nth nodes i)
+                in-m (get in-edges u)]
+            (when (seq in-m)
+              (reduce-kv (fn [pos v _]
+                           (aset in-srcs (int pos) (int (get node->idx v)))
+                           (inc (int pos)))
+                         (aget in-offsets i)
+                         in-m)))
+          (recur (inc i))))
+      {:nodes      nodes
+       :n          n
+       :node->idx  node->idx
+       :in-offsets in-offsets
+       :in-srcs    in-srcs
+       :out-degs   out-degs})))
 
-(defn- build-out-csr
-  "Packs outgoing edges of `g` into CSR arrays `out-offsets` (`n+1`) and
-   `out-dsts` (`m`) aligned with `nodes` / `node->idx`."
+(defn- graph->out-csr
+  "Returns `{:out-offsets :out-dsts}` aligned with `nodes` / `node->idx`."
   [g nodes node->idx]
-  (let [n         (count nodes)
-        out-edges (:out-edges g)
-        #?(:clj ^ints out-offsets :cljs out-offsets) (make-ints (inc n))
-        total-out (loop [i 0 off 0]
-                    (if (< i n)
-                      (let [od (count (get out-edges (nth nodes i)))]
-                        (aset out-offsets i (int off))
-                        (recur (inc i) (+ off od)))
-                      (do
-                        (aset out-offsets n (int off))
-                        off)))
-        #?(:clj ^ints out-dsts :cljs out-dsts) (make-ints total-out)]
-    (loop [i 0]
-      (when (< i n)
-        (let [out-m (get out-edges (nth nodes i))]
-          (when (seq out-m)
-            (reduce-kv (fn [pos v _]
-                         (aset out-dsts (int pos) (int (get node->idx v)))
-                         (inc (int pos)))
-                       (aget out-offsets i)
-                       out-m)))
-        (recur (inc i))))
-    {:out-offsets out-offsets
-     :out-dsts    out-dsts}))
+  (if (csr/csr? g)
+    {:out-offsets (:out-offsets g)
+     :out-dsts    (:out-targets g)}
+    (let [n         (count nodes)
+          out-edges (:out-edges g)
+          #?(:clj ^ints out-offsets :cljs out-offsets) (csr/make-ints (inc n))
+          total-out (loop [i 0 off 0]
+                      (if (< i n)
+                        (let [od (count (get out-edges (nth nodes i)))]
+                          (aset out-offsets i (int off))
+                          (recur (inc i) (+ off od)))
+                        (do
+                          (aset out-offsets n (int off))
+                          off)))
+          #?(:clj ^ints out-dsts :cljs out-dsts) (csr/make-ints total-out)]
+      (loop [i 0]
+        (when (< i n)
+          (let [out-m (get out-edges (nth nodes i))]
+            (when (seq out-m)
+              (reduce-kv (fn [pos v _]
+                           (aset out-dsts (int pos) (int (get node->idx v)))
+                           (inc (int pos)))
+                         (aget out-offsets i)
+                         out-m)))
+          (recur (inc i))))
+      {:out-offsets out-offsets
+       :out-dsts    out-dsts})))
 
 (defn- doubles->node-map
-  [nodes #?(:clj ^doubles arr :cljs arr)]
-  (let [n (count nodes)]
+  [nodes ^long n #?(:clj ^doubles arr :cljs arr)]
+  (if (some? nodes)
     (loop [i 0 m (transient {})]
       (if (< i n)
         (recur (inc i) (assoc! m (nth nodes i) (aget arr i)))
+        (persistent! m)))
+    (loop [i 0 m (transient {})]
+      (if (< i n)
+        (recur (inc i) (assoc! m i (aget arr i)))
         (persistent! m)))))
 
 (defn- l2-normalize-array!
@@ -330,7 +360,7 @@
    Time complexity: O(k * (V + E))."
   ([g] (pagerank g {}))
   ([g opts]
-   (let [n (model/order g)]
+   (let [n (if (csr/csr? g) (:n g) (model/order g))]
      (if (zero? n)
        {}
        (let [d        (double (get opts :damping 0.85))
@@ -338,14 +368,14 @@
              tol      (double (get opts :tolerance 1e-6))
              inv-n    (/ 1.0 (double n))
              base     (* (- 1.0 d) inv-n)
-             {:keys [nodes in-offsets in-srcs out-degs]} (build-in-csr g)
+             {:keys [nodes in-offsets in-srcs out-degs]} (graph->in-csr g)
              #?(:clj ^ints in-off :cljs in-off)   in-offsets
              #?(:clj ^ints in-src :cljs in-src)   in-srcs
              #?(:clj ^ints o-degs :cljs o-degs)   out-degs
-             #?(:clj ^doubles inv-od :cljs inv-od) (make-doubles n)
-             #?(:clj ^doubles cur0 :cljs cur0)    (make-doubles n)
-             #?(:clj ^doubles nxt0 :cljs nxt0)    (make-doubles n)
-             #?(:clj ^doubles contrib :cljs contrib) (make-doubles n)
+             #?(:clj ^doubles inv-od :cljs inv-od) (csr/make-doubles n)
+             #?(:clj ^doubles cur0 :cljs cur0)    (csr/make-doubles n)
+             #?(:clj ^doubles nxt0 :cljs nxt0)    (csr/make-doubles n)
+             #?(:clj ^doubles contrib :cljs contrib) (csr/make-doubles n)
              d-cnt    (loop [i 0 dc 0]
                         (if (< i n)
                           (let [deg (aget o-degs i)]
@@ -356,7 +386,7 @@
                               (do (aset inv-od i 0.0)
                                   (recur (inc i) (inc dc)))))
                           dc))
-             #?(:clj ^ints dang :cljs dang) (make-ints d-cnt)]
+             #?(:clj ^ints dang :cljs dang) (csr/make-ints d-cnt)]
          (when (pos? d-cnt)
            (loop [i 0 p 0]
              (when (< i n)
@@ -393,7 +423,7 @@
                        (if (< diff tol)
                          nxt
                          (recur (inc iter) nxt cur))))))]
-           (doubles->node-map nodes final-arr)))))))
+           (doubles->node-map nodes n final-arr)))))))
 
 ;; =============================================================================
 ;; HITS (Hubs & Authorities)
@@ -414,22 +444,22 @@
    Returns `{:hubs {node score}, :authorities {node score}}`."
   ([g] (hits g {}))
   ([g opts]
-   (let [n (model/order g)]
+   (let [n (if (csr/csr? g) (:n g) (model/order g))]
      (if (zero? n)
        {:hubs {} :authorities {}}
        (let [max-iter (long (get opts :max-iterations 100))
              tol      (double (get opts :tolerance 1e-6))
              init-val (/ 1.0 (math/sqrt (double n)))
-             {:keys [nodes node->idx in-offsets in-srcs]} (build-in-csr g)
-             {:keys [out-offsets out-dsts]}               (build-out-csr g nodes node->idx)
+             {:keys [nodes node->idx in-offsets in-srcs]} (graph->in-csr g)
+             {:keys [out-offsets out-dsts]}               (graph->out-csr g nodes node->idx)
              #?(:clj ^ints in-off :cljs in-off)   in-offsets
              #?(:clj ^ints in-src :cljs in-src)   in-srcs
              #?(:clj ^ints out-off :cljs out-off) out-offsets
              #?(:clj ^ints out-dst :cljs out-dst) out-dsts
-             #?(:clj ^doubles h0 :cljs h0) (make-doubles n)
-             #?(:clj ^doubles h1 :cljs h1) (make-doubles n)
-             #?(:clj ^doubles a0 :cljs a0) (make-doubles n)
-             #?(:clj ^doubles a1 :cljs a1) (make-doubles n)]
+             #?(:clj ^doubles h0 :cljs h0) (csr/make-doubles n)
+             #?(:clj ^doubles h1 :cljs h1) (csr/make-doubles n)
+             #?(:clj ^doubles a0 :cljs a0) (csr/make-doubles n)
+             #?(:clj ^doubles a1 :cljs a1) (csr/make-doubles n)]
          (loop [i 0]
            (when (< i n)
              (aset h0 i init-val)
@@ -476,8 +506,8 @@
                        (if (< diff tol)
                          [hn an]
                          (recur (inc iter) hn hc an ac))))))]
-           {:hubs        (doubles->node-map nodes fh)
-            :authorities (doubles->node-map nodes fa)}))))))
+           {:hubs        (doubles->node-map nodes n fh)
+            :authorities (doubles->node-map nodes n fa)}))))))
 
 ;; =============================================================================
 ;; Eigenvector, Katz & Alpha (Bonacich) Centrality
@@ -490,17 +520,17 @@
    `opts`: `:max-iterations` (default `100`), `:tolerance` (default `1e-6`)."
   ([g] (eigenvector g {}))
   ([g opts]
-   (let [n (model/order g)]
+   (let [n (if (csr/csr? g) (:n g) (model/order g))]
      (if (zero? n)
        {}
        (let [max-iter (long (get opts :max-iterations 100))
              tol      (double (get opts :tolerance 1e-6))
              init-val (/ 1.0 (math/sqrt (double n)))
-             {:keys [nodes in-offsets in-srcs]} (build-in-csr g)
+             {:keys [nodes in-offsets in-srcs]} (graph->in-csr g)
              #?(:clj ^ints in-off :cljs in-off) in-offsets
              #?(:clj ^ints in-src :cljs in-src) in-srcs
-             #?(:clj ^doubles x0 :cljs x0)      (make-doubles n)
-             #?(:clj ^doubles x1 :cljs x1)      (make-doubles n)]
+             #?(:clj ^doubles x0 :cljs x0)      (csr/make-doubles n)
+             #?(:clj ^doubles x1 :cljs x1)      (csr/make-doubles n)]
          (loop [i 0]
            (when (< i n)
              (aset x0 i init-val)
@@ -530,7 +560,7 @@
                        (if (< diff tol)
                          nxt
                          (recur (inc iter) nxt cur))))))]
-           (doubles->node-map nodes final-arr)))))))
+           (doubles->node-map nodes n final-arr)))))))
 
 (defn alpha
   "Computes Bonacich Alpha centrality: `x_i = alpha * sum_{j -> i} x_j + e_i`.
@@ -542,23 +572,24 @@
    - `:tolerance`      — L1 convergence threshold (default `1e-6`)"
   ([g] (alpha g {}))
   ([g opts]
-   (let [n (model/order g)]
+   (let [n (if (csr/csr? g) (:n g) (model/order g))]
      (if (zero? n)
        {}
        (let [a        (double (get opts :alpha 0.1))
              exo      (get opts :exo 1.0)
              max-iter (long (get opts :max-iterations 100))
              tol      (double (get opts :tolerance 1e-6))
-             {:keys [nodes in-offsets in-srcs]} (build-in-csr g)
+             {:keys [nodes in-offsets in-srcs]} (graph->in-csr g)
              #?(:clj ^ints in-off :cljs in-off) in-offsets
              #?(:clj ^ints in-src :cljs in-src) in-srcs
-             #?(:clj ^doubles exo-arr :cljs exo-arr) (make-doubles n)
-             #?(:clj ^doubles x0 :cljs x0)      (make-doubles n)
-             #?(:clj ^doubles x1 :cljs x1)      (make-doubles n)]
+             #?(:clj ^doubles exo-arr :cljs exo-arr) (csr/make-doubles n)
+             #?(:clj ^doubles x0 :cljs x0)      (csr/make-doubles n)
+             #?(:clj ^doubles x1 :cljs x1)      (csr/make-doubles n)]
          (if (map? exo)
            (loop [i 0]
              (when (< i n)
-               (let [ev (double (get exo (nth nodes i) 0.0))]
+               (let [id (if (some? nodes) (nth nodes i) i)
+                     ev (double (get exo id 0.0))]
                  (aset exo-arr i ev)
                  (aset x0 i ev))
                (recur (inc i))))
@@ -589,7 +620,7 @@
                      (if (< diff tol)
                        nxt
                        (recur (inc iter) nxt cur)))))]
-           (doubles->node-map nodes final-arr)))))))
+           (doubles->node-map nodes n final-arr)))))))
 
 (defn katz
   "Computes Katz centrality: `x_i = alpha * sum_{j -> i} x_j + beta`, optionally

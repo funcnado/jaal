@@ -4,15 +4,69 @@
    - `topological-sort`: Kahn's algorithm in O(V + E) time.
    - `lexicographical-topological-sort`: Deterministic min-order Kahn's
      algorithm using a priority queue in O((V + E) log V) time."
-  (:require [jaal.internal.pairing-heap :as pq]
+  (:require [jaal.csr :as csr]
+            [jaal.internal.pairing-heap :as pq]
             [jaal.internal.queue :as q]
             [jaal.model :as model]))
 
 (defn- ensure-directed!
   [g fn-name]
-  (when-not (model/directed? g)
+  (when-not (if (csr/csr? g) (csr/directed? g) (model/directed? g))
     (throw (ex-info (str fn-name " expects a directed graph")
                     {:kind (:kind g)}))))
+
+(defn- csr-topological-sort
+  [g]
+  (let [n  (long (:n g))
+        ns (:nodes g)
+        #?(:clj ^ints out-off :cljs out-off) (:out-offsets g)
+        #?(:clj ^ints out-tgt :cljs out-tgt) (:out-targets g)
+        #?(:clj ^ints in-deg :cljs in-deg)   (csr/make-ints n)
+        #?(:clj ^ints q-arr :cljs q-arr)     (csr/make-ints n)]
+    (if (csr/bidirectional? g)
+      (let [#?(:clj ^ints in-off :cljs in-off) (:in-offsets g)]
+        (loop [i 0]
+          (when (< i n)
+            (aset in-deg i (int (- (aget in-off (inc i)) (aget in-off i))))
+            (recur (inc i)))))
+      (let [m (alength out-tgt)]
+        (loop [k 0]
+          (when (< k m)
+            (let [v (aget out-tgt k)]
+              (aset in-deg v (int (inc (aget in-deg v)))))
+            (recur (inc k))))))
+    (let [init-tail (loop [i 0 t 0]
+                      (if (< i n)
+                        (if (zero? (aget in-deg i))
+                          (do (aset q-arr t (int i)) (recur (inc i) (inc t)))
+                          (recur (inc i) t))
+                        t))
+          cnt (loop [head 0 tail init-tail]
+                (if (< head tail)
+                  (let [u  (aget q-arr head)
+                        lo (aget out-off u)
+                        hi (aget out-off (inc u))
+                        tail' (loop [k lo t tail]
+                                (if (< k hi)
+                                  (let [v (aget out-tgt k)
+                                        d (dec (aget in-deg v))]
+                                    (aset in-deg v (int d))
+                                    (if (zero? d)
+                                      (do (aset q-arr t v) (recur (inc k) (inc t)))
+                                      (recur (inc k) t)))
+                                  t))]
+                    (recur (inc head) tail'))
+                  tail))]
+      (when (= cnt n)
+        (if (some? ns)
+          (loop [i 0 acc (transient [])]
+            (if (< i n)
+              (recur (inc i) (conj! acc (nth ns (aget q-arr i))))
+              (persistent! acc)))
+          (loop [i 0 acc (transient [])]
+            (if (< i n)
+              (recur (inc i) (conj! acc (aget q-arr i)))
+              (persistent! acc))))))))
 
 (defn- initial-in-degrees
   [g]
@@ -32,30 +86,32 @@
    Time complexity: O(V + E). Space complexity: O(V)."
   [g]
   (ensure-directed! g "topological-sort")
-  (let [out-edges   (:out-edges g)
-        total-count (model/order g)
-        in-degrees  (initial-in-degrees g)
-        init-q      (reduce (fn [acc [id deg]]
-                              (if (zero? deg) (q/enqueue acc id) acc))
-                            q/empty-queue
-                            in-degrees)]
-    (loop [frontier init-q
-           degrees  in-degrees
-           result   (transient [])]
-      (if-let [[u rest-q] (q/dequeue frontier)]
-        (let [[next-q next-deg]
-              (reduce (fn [[q-acc deg-acc] v]
-                        (let [d        (dec (get deg-acc v))
-                              deg-acc' (assoc deg-acc v d)]
-                          (if (zero? d)
-                            [(q/enqueue q-acc v) deg-acc']
-                            [q-acc deg-acc'])))
-                      [rest-q degrees]
-                      (keys (get out-edges u)))]
-          (recur next-q next-deg (conj! result u)))
-        (let [ordered (persistent! result)]
-          (when (= (count ordered) total-count)
-            ordered))))))
+  (if (csr/csr? g)
+    (csr-topological-sort g)
+    (let [out-edges   (:out-edges g)
+          total-count (model/order g)
+          in-degrees  (initial-in-degrees g)
+          init-q      (reduce (fn [acc [id deg]]
+                                (if (zero? deg) (q/enqueue acc id) acc))
+                              q/empty-queue
+                              in-degrees)]
+      (loop [frontier init-q
+             degrees  in-degrees
+             result   (transient [])]
+        (if-let [[u rest-q] (q/dequeue frontier)]
+          (let [[next-q next-deg]
+                (reduce (fn [[q-acc deg-acc] v]
+                          (let [d        (dec (get deg-acc v))
+                                deg-acc' (assoc deg-acc v d)]
+                            (if (zero? d)
+                              [(q/enqueue q-acc v) deg-acc']
+                              [q-acc deg-acc'])))
+                        [rest-q degrees]
+                        (keys (get out-edges u)))]
+            (recur next-q next-deg (conj! result u)))
+          (let [ordered (persistent! result)]
+            (when (= (count ordered) total-count)
+              ordered)))))))
 
 (defn lexicographical-topological-sort
   "Performs a deterministic lexicographically smallest topological sort on

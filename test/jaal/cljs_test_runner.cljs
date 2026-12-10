@@ -4,6 +4,7 @@
             [jaal.analytics-test]
             [jaal.community-test]
             [jaal.connectivity-test]
+            [jaal.csr-test]
             [jaal.dag-test]
             [jaal.disjoint-set-test]
             [jaal.flow-test]
@@ -35,6 +36,7 @@
   (t/run-tests 'jaal.analytics-test
                'jaal.community-test
                'jaal.connectivity-test
+               'jaal.csr-test
                'jaal.dag-test
                'jaal.disjoint-set-test
                'jaal.flow-test
