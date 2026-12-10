@@ -14,6 +14,7 @@
             [jaal.internal.queue-test]
             [jaal.internal.rng-test]
             [jaal.io-render-test]
+            [jaal.link-prediction-test]
             [jaal.matching-test]
             [jaal.model-test]
             [jaal.mst-test]
@@ -46,6 +47,7 @@
                'jaal.internal.queue-test
                'jaal.internal.rng-test
                'jaal.io-render-test
+               'jaal.link-prediction-test
                'jaal.matching-test
                'jaal.model-test
                'jaal.mst-test

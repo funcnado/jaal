@@ -260,6 +260,15 @@ All exposed via `jaal.property`:
 | **Efficiency** | `efficiency`, `global-efficiency`, `local-efficiency`, `average-local-efficiency` | $O(V(V + E) \log V)$ | $O(V)$ | Latora-Marchiori pairwise, global, and neighborhood fault-tolerance metrics |
 | **Assortativity** | `assortativity` | $O(V + E)$ | $O(V)$ | Newman degree assortativity coefficient $r \in [-1, 1]$ |
 
+### Link Prediction (`jaal.link-prediction`) *(Unreleased)*
+
+| Metric / Helper | Function | Time | Space | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Neighborhood Overlap** | `common-neighbors`, `jaccard`, `salton` (`cosine`), `sorensen`, `hub-promoted`, `hub-depressed`, `leicht-holme-newman` | $O(d_u + d_v)$ | $O(1)$ on `CSRGraph` | Zero-allocation two-pointer sorted-slice merge on `CSRGraph` |
+| **Degree-Weighted Overlap** | `adamic-adar`, `resource-allocation` | $O(d_u + d_v)$ | $O(1)$ on `CSRGraph` | Weights shared neighbors by $1 / \ln(\deg w)$ or $1 / \deg w$ |
+| **Preferential Attachment** | `preferential-attachment` | $O(1)$ | $O(1)$ | Product of vertex degrees $\deg(u) \cdot \deg(v)$ |
+| **Batch Scoring & Ranking** | `score-pairs`, `predict-links` | $O(|P| \cdot \bar{d})$ | $O(|P|)$ | Scores explicit pairs or non-edges (`:all` or `:two-hop`) with `:min-score` and `:top-k` |
+
 ### Approximation Algorithms (`jaal.approximate`)
 
 | Algorithm | Function | Time | Space | Notes |
