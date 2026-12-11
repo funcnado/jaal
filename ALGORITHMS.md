@@ -75,7 +75,7 @@ Complete catalog of algorithms, data structures, generators, and pure I/O utilit
 | Structure | Namespace | Complexity | Notes |
 | :--- | :--- | :--- | :--- |
 | **Dual-Adjacency `Graph`** | `jaal.core`, `jaal.model` | Lookup $O(1)$, `transpose` $O(1)$ | Persistent `:out-edges` + `:in-edges` maps; directed & undirected; `->` threading friendly |
-| **Compressed Sparse Row `CSRGraph`** *(Unreleased)* | `jaal.csr` | Edge lookup $O(\log d)$, `transpose` $O(1)$, `common-neighbors` $O(d_u + d_v)$ | Frozen `.cljc` typed-array CSR/CSC model (`from-graph`/`from-edges`/`to-graph`) with zero-repack fast paths across `centrality`, `traversal`, `pathfinding`, `connectivity`, `flow`, and `community` |
+| **Compressed Sparse Row `CSRGraph`** | `jaal.csr` | Edge lookup $O(\log d)$, `transpose` $O(1)$, `common-neighbors` $O(d_u + d_v)$ | Frozen `.cljc` typed-array CSR/CSC model (`from-graph`/`from-edges`/`to-graph`) with zero-repack fast paths across `centrality`, `traversal`, `pathfinding`, `connectivity`, `flow`, and `community` |
 | **Acyclicity-Enforced `DAG`** | `jaal.dag` | `to-graph` $O(1)$, `add-edge` $O(V + E)$ | Validates acyclicity on edge insertion; wraps `Graph` |
 | **Parallel-Edge `MultiGraph`** | `jaal.multi`, `jaal.multi.model` | Edge lookup $O(1)$, `to-graph` $O(V + E)$ | Edge-ID indexed parallel edges; collapses via `to-graph`, `to-graph-min`, `to-graph-max`, `to-graph-sum` |
 | **Disjoint Set (Union-Find)** | `jaal.disjoint-set` | `find` / `union` $O(\alpha(n))$ | Functional Union-Find with path compression & union by rank |
@@ -260,7 +260,7 @@ All exposed via `jaal.property`:
 | **Efficiency** | `efficiency`, `global-efficiency`, `local-efficiency`, `average-local-efficiency` | $O(V(V + E) \log V)$ | $O(V)$ | Latora-Marchiori pairwise, global, and neighborhood fault-tolerance metrics |
 | **Assortativity** | `assortativity` | $O(V + E)$ | $O(V)$ | Newman degree assortativity coefficient $r \in [-1, 1]$ |
 
-### Link Prediction (`jaal.link-prediction`) *(Unreleased)*
+### Link Prediction (`jaal.link-prediction`) 
 
 | Metric / Helper | Function | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- |
