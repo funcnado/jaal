@@ -25,7 +25,7 @@ Add Jaal to your `deps.edn` from Clojars:
 
 ```clojure
 {:deps
- {io.github.funcnado/jaal {:mvn/version "0.2.0"}}}
+ {io.github.funcnado/jaal {:mvn/version "0.3.0"}}}
 ```
 
 Or pull a specific tag / commit directly from GitHub:
@@ -33,7 +33,7 @@ Or pull a specific tag / commit directly from GitHub:
 ```clojure
 {:deps
  {io.github.funcnado/jaal {:git/url "https://github.com/funcnado/jaal"
-                           :git/tag "v0.2.0"
+                           :git/tag "v0.3.0"
                            :git/sha "<git-sha>"}}}
 ```
 
@@ -42,7 +42,7 @@ Or pull a specific tag / commit directly from GitHub:
 Full API docs and guides are published on [cljdoc](https://cljdoc.org/d/io.github.funcnado/jaal):
 
 * **[Algorithm Catalog](ALGORITHMS.md)** — full algorithm list, selection guides, and Big-O complexities across all 13 categories
-* **[Roadmap](ROADMAP.md)** — planned releases (`v0.3.0`–`v0.6.0`) benchmarked against JGraphT
+* **[Roadmap](ROADMAP.md)** — planned releases (`v0.4.0`–`v0.6.0`) benchmarked against JGraphT
 * [Graph Basics & Transforms](doc/getting-started.md)
 * [DAGs & MultiGraphs](doc/dag-and-multigraph.md)
 * [Traversal, Connectivity & Spanning Trees](doc/traversal-and-connectivity.md)

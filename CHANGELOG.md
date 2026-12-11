@@ -2,7 +2,7 @@
 
 All notable changes to Jaal will be documented in this file.
 
-## Unreleased
+## 0.3.0 — 2026-12-10
 
 ### Added
 - **Compressed Sparse Row Model (`jaal.csr`)**: Added frozen, `.cljc`-portable `CSRGraph` backed by primitive typed arrays (`int[]`/`double[]`/`byte[]` on JVM/Babashka; `Int32Array`/`Float64Array`/`Uint8Array` on ClojureScript), with sorted ascending neighbor slices, optional CSC for O(1) `transpose`, `from-graph`/`from-edges`/`to-graph`, structural value equality (`equiv?`, `=`, `hash`), O(log deg) binary-search edge lookups, and zero-allocation two-pointer `common-neighbors` / `common-neighbor-count`.

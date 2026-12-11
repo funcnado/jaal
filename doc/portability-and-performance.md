@@ -18,7 +18,7 @@ Every namespace compiles cleanly under ClojureScript (including `:advanced` comp
 Add Jaal directly to `bb.edn` `:deps`:
 
 ```clojure
-{:deps {io.github.funcnado/jaal {:mvn/version "0.2.0"}}}
+{:deps {io.github.funcnado/jaal {:mvn/version "0.3.0"}}}
 ```
 
 All unit tests run directly on Babashka (`bb test:unit`), making Jaal usable in fast CLI scripts for dependency graph checks, DOT/Mermaid generation, or ASCII maze/grid tools.
