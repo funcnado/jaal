@@ -237,7 +237,23 @@
       (is (not (prop/chordal? c4)))
       (is (not (prop/chordal? c5)))
       (is (nil? (prop/perfect-elimination-ordering c4)))
-      (is (not (prop/chordal? (jaal/directed)))))))
+      (is (not (prop/chordal? (jaal/directed))))
+      ;; Chordal exact coloring, max clique, and max independent set
+      (is (= {:chromatic-number 0 :colors {}} (prop/chordal-coloring (jaal/undirected))))
+      (is (= #{} (prop/chordal-max-clique (jaal/undirected))))
+      (is (= #{} (prop/chordal-max-independent-set (jaal/undirected))))
+      (let [dc (prop/chordal-coloring diamond)
+            dq (prop/chordal-max-clique diamond)
+            di (prop/chordal-max-independent-set diamond)]
+        (is (= 3 (:chromatic-number dc)))
+        (is (prop/valid-coloring? diamond (:colors dc)))
+        (is (= 3 (count dq)))
+        (is (= #{2 4} di)))
+      (is (nil? (prop/chordal-coloring c4)))
+      (is (nil? (prop/chordal-max-clique c4)))
+      (is (nil? (prop/chordal-max-independent-set c4)))
+      (is (nil? (prop/chordal-coloring (jaal/directed))))
+      (is (nil? (prop/chordal-coloring (jaal/from-edges :undirected [[1 1]])))))))
 
 ;; =============================================================================
 ;; Vertex Coloring
@@ -246,6 +262,7 @@
 (deftest coloring-test
   (testing "empty, edgeless, K4, C5, Petersen, and self-loop"
     (is (= {:chromatic-number 0 :colors {}} (prop/coloring-greedy (jaal/undirected))))
+    (is (= {:chromatic-number 0 :colors {}} (prop/coloring-sdl (jaal/undirected))))
     (is (= {:chromatic-number 0 :colors {}} (prop/coloring-dsatur (jaal/undirected))))
     (is (= {:chromatic-number 0 :colors {} :timed-out? false}
            (prop/coloring-exact (jaal/undirected))))
@@ -265,8 +282,12 @@
         (is (false? (:timed-out? rp)))
         (is (prop/valid-coloring? petersen (:colors rp))))
       (is (prop/valid-coloring? k4 (:colors (prop/coloring-greedy k4))))
+      (is (prop/valid-coloring? k4 (:colors (prop/coloring-sdl k4))))
+      (is (= 4 (:chromatic-number (prop/coloring-sdl k4))))
+      (is (prop/valid-coloring? petersen (:colors (prop/coloring-sdl petersen))))
       (is (prop/valid-coloring? k4 (:colors (prop/coloring-dsatur k4))))
       (is (nil? (prop/coloring-greedy loop-g)))
+      (is (nil? (prop/coloring-sdl loop-g)))
       (is (nil? (prop/coloring-dsatur loop-g)))
       (is (nil? (prop/coloring-exact loop-g))))))
 

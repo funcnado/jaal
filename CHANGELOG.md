@@ -10,6 +10,7 @@ All notable changes to Jaal will be documented in this file.
 - **Metric $K$-Center (`jaal.approximate`)**: Added Gonzalez's 2-approximation farthest-first `k-center` returning `{:centers :radius :assignments}` with deterministic `:start` / `:seed` support.
 - **Elementary Simple Cycles (`jaal.property`)**: Added iterative Johnson's algorithm (`simple-cycles`) for enumerating all elementary directed cycles in $O((V + E)(C + 1))$ with an optional `:max-cycles` cap.
 - **Negative-Cycle Witness (`jaal.pathfinding`)**: Added `negative-cycle` to Bellman-Ford, extracting a simple negative-weight cycle `{:nodes [v0 ... v0], :weight total}` either globally or reachable from a given source.
+- **Chordal Exact Algorithms & SDL Coloring (`jaal.property`)**: Added linear-time `chordal-coloring`, `chordal-max-clique`, and `chordal-max-independent-set` via Perfect Elimination Ordering, plus $O(V + E)$ Smallest-Degree-Last greedy coloring (`coloring-sdl`).
 
 ## 0.3.0 — 2026-12-10
 

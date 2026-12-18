@@ -224,11 +224,16 @@
   (prop-check/for-all [gr (gen-loopless-undirected 7 15)]
     (let [ch?    (prop/chordal? gr)
           peo    (prop/perfect-elimination-ordering gr)
+          cc     (prop/chordal-coloring gr)
+          cq     (prop/chordal-max-clique gr)
+          ci     (prop/chordal-max-independent-set gr)
           oracle (not (has-induced-cycle-ge-4? gr))]
       (and (= ch? oracle)
            (if-not ch?
-             (nil? peo)
-             (let [pos (zipmap peo (range))]
+             (and (nil? peo) (nil? cc) (nil? cq) (nil? ci))
+             (let [pos   (zipmap peo (range))
+                   omega (count (prop/max-clique gr))
+                   alpha (count (prop/max-clique (tx/complement gr)))]
                (and (= (set peo) (set (jaal/nodes gr)))
                     ;; Every vertex's later neighbors in PEO form a clique
                     (every? (fn [v]
@@ -238,7 +243,18 @@
                                           (every? (fn [b] (or (= a b) (jaal/has-edge? gr a b)))
                                                   later))
                                         later)))
-                            peo))))))))
+                            peo)
+                    ;; Exact chordal coloring, max clique, and max independent set
+                    (prop/valid-coloring? gr (:colors cc))
+                    (= (:chromatic-number cc) omega)
+                    (= (count cq) omega)
+                    (every? (fn [a]
+                              (every? (fn [b] (or (= a b) (jaal/has-edge? gr a b))) cq))
+                            cq)
+                    (= (count ci) alpha)
+                    (every? (fn [a]
+                              (every? (fn [b] (or (= a b) (not (jaal/has-edge? gr a b)))) ci))
+                            ci))))))))
 
 ;; =============================================================================
 ;; Coloring Properties
@@ -248,14 +264,17 @@
   (prop-check/for-all [gr (gen-loopless-undirected 8 18)]
     (let [omega  (count (prop/max-clique gr))
           greedy (prop/coloring-greedy gr)
+          sdl    (prop/coloring-sdl gr)
           dsatur (prop/coloring-dsatur gr)
           exact  (prop/coloring-exact gr)]
       (and (prop/valid-coloring? gr (:colors greedy))
+           (prop/valid-coloring? gr (:colors sdl))
            (prop/valid-coloring? gr (:colors dsatur))
            (prop/valid-coloring? gr (:colors exact))
            (false? (:timed-out? exact))
            (<= omega (:chromatic-number exact))
            (<= (:chromatic-number exact) (:chromatic-number dsatur))
+           (<= (:chromatic-number exact) (:chromatic-number sdl))
            (<= (:chromatic-number exact) (:chromatic-number greedy))
            ;; Bipartite iff chromatic number <= 2
            (= (prop/bipartite? gr) (<= (:chromatic-number exact) 2))))))

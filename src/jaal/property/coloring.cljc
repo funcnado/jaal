@@ -1,14 +1,17 @@
 (ns jaal.property.coloring
   "Graph vertex coloring algorithms:
    - `coloring-greedy`: Welsh-Powell degree-ordered greedy coloring (O(V^2))
+   - `coloring-sdl`: Smallest-Degree-Last greedy coloring (O(V + E))
    - `coloring-dsatur`: DSatur saturation-degree heuristic (O(V^2))
    - `coloring-exact`: Exact branch-and-bound backtracking with optional `:timeout-ms`
+   - `chordal-coloring`: Linear-time exact coloring for chordal graphs (O(V + E))
    - `valid-coloring?`: Verifies that a coloring map is proper
 
    Colors are positive integers starting at `1`. Works on both undirected and
    directed graphs (treating edges symmetrically). Graphs containing self-loops
    have no proper coloring and return `nil`."
-  (:require [jaal.model :as model]))
+  (:require [jaal.model :as model]
+            [jaal.property.structure :as structure]))
 
 (defn- now-ms
   []
@@ -52,6 +55,21 @@
 ;; Greedy Coloring (Welsh-Powell)
 ;; =============================================================================
 
+(defn- greedy-color-in-order
+  [adj ordered]
+  (let [[cols max-c]
+        (reduce (fn [[cm mc] u]
+                  (let [used (reduce (fn [s v]
+                                       (if-let [cv (get cm v)] (conj s cv) s))
+                                     #{}
+                                     (get adj u))
+                        c    (smallest-available-color used)]
+                    [(assoc cm u c) (max mc c)]))
+                [{} 0]
+                ordered)]
+    {:chromatic-number max-c
+     :colors           cols}))
+
 (defn coloring-greedy
   "Computes a proper vertex coloring using Welsh-Powell (descending degree)
    greedy ordering.
@@ -64,19 +82,88 @@
     (when-not loop?
       (if (empty? adj)
         {:chromatic-number 0 :colors {}}
-        (let [ordered (sort-by (fn [u] (- (count (get adj u)))) (keys adj))
-              [cols max-c]
-              (reduce (fn [[cm mc] u]
-                        (let [used (reduce (fn [s v]
-                                             (if-let [cv (get cm v)] (conj s cv) s))
-                                           #{}
-                                           (get adj u))
-                              c    (smallest-available-color used)]
-                          [(assoc cm u c) (max mc c)]))
-                      [{} 0]
-                      ordered)]
-          {:chromatic-number max-c
-           :colors           cols})))))
+        (let [ordered (sort-by (fn [u] (- (count (get adj u)))) (keys adj))]
+          (greedy-color-in-order adj ordered))))))
+
+;; =============================================================================
+;; Smallest-Degree-Last (SDL) Coloring (Matula & Beck)
+;; =============================================================================
+
+(defn- sdl-peeling-order
+  "Returns vertices in Smallest-Degree-Last peeling order (lowest-degree first)
+   in O(V + E) using degree buckets."
+  [adj]
+  (let [nodes   (keys adj)
+        degs0   (reduce-kv (fn [m u ns] (assoc m u (count ns))) {} adj)
+        buckets0 (reduce-kv (fn [bm u d] (update bm d (fnil conj #{}) u)) {} degs0)
+        max-d   (reduce max 0 (vals degs0))]
+    (loop [buckets buckets0
+           degs    degs0
+           rem-set (set nodes)
+           min-d   0
+           peeled  []]
+      (if (empty? rem-set)
+        peeled
+        (let [[d bset] (loop [cd min-d]
+                         (let [bs (get buckets cd)]
+                           (if (seq bs)
+                             [cd bs]
+                             (if (< cd max-d)
+                               (recur (inc cd))
+                               [cd nil]))))
+              v        (first bset)
+              buckets1 (assoc buckets d (disj bset v))
+              rem1     (disj rem-set v)
+              [degs' buckets' min-d']
+              (reduce (fn [[dm bm md] u]
+                        (if (contains? rem1 u)
+                          (let [od (get dm u)
+                                nd (dec od)]
+                            [(assoc dm u nd)
+                             (-> bm
+                                 (update od disj u)
+                                 (update nd (fnil conj #{}) u))
+                             (min md nd)])
+                          [dm bm md]))
+                      [degs buckets1 d]
+                      (get adj v))]
+          (recur buckets' degs' rem1 min-d' (conj peeled v)))))))
+
+(defn coloring-sdl
+  "Computes a proper vertex coloring using the Smallest-Degree-Last (SDL)
+   ordering (Matula & Beck): iteratively removes a minimum-degree vertex, then
+   greedily colors vertices in reverse removal order. Guarantees at most
+   `degeneracy(g) + 1` colors.
+
+   Returns `{:chromatic-number k :colors {node color ...}}`, or `nil` if `g`
+   contains a self-loop.
+   Time complexity: O(V + E)."
+  [g]
+  (let [[adj loop?] (symmetric-adj g)]
+    (when-not loop?
+      (if (empty? adj)
+        {:chromatic-number 0 :colors {}}
+        (greedy-color-in-order adj (rseq (sdl-peeling-order adj)))))))
+
+;; =============================================================================
+;; Exact Chordal Graph Coloring
+;; =============================================================================
+
+(defn chordal-coloring
+  "Computes an exact minimum vertex coloring of undirected chordal graph `g`
+   in linear time by greedily coloring vertices in reverse Perfect Elimination
+   Ordering (PEO).
+
+   Returns `{:chromatic-number k :colors {node color ...}}`, or `nil` if `g`
+   is directed, not chordal, or contains a self-loop.
+   Time complexity: O(V + E)."
+  [g]
+  (when-let [peo (structure/perfect-elimination-ordering g)]
+    (let [[adj loop?] (symmetric-adj g)]
+      (when-not loop?
+        (if (empty? peo)
+          {:chromatic-number 0 :colors {}}
+          (greedy-color-in-order adj (rseq peo)))))))
 
 ;; =============================================================================
 ;; DSatur (Degree of Saturation)

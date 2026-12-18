@@ -207,12 +207,12 @@ All exposed via `jaal.property`:
 | Property / Algorithm | Functions | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **Structural Predicates** | `tree?`, `forest?`, `arborescence?`, `arborescence-root`, `branching?`, `complete?`, `regular?`, `minimum-degree`, `connected?`, `strongly-connected?`, `weakly-connected?` | $O(V + E)$–$O(V^2)$ | $O(V)$ | Core structural invariants for directed & undirected graphs |
-| **Chordality & PEO** | `chordal?`, `perfect-elimination-ordering` | $O(V + E)$ | $O(V + E)$ | Linear-time Maximum Cardinality Search (MCS) + PEO verification |
+| **Chordality & Exact PEO** | `chordal?`, `perfect-elimination-ordering`, `chordal-coloring`, `chordal-max-clique`, `chordal-max-independent-set` | $O(V + E)$ | $O(V + E)$ | Linear-time MCS + PEO recognition and exact chordal coloring, max clique, and max independent set |
 | **Cyclicity & Simple Cycles** | `acyclic?`, `cyclic?`, `simple-cycles` | $O(V + E)$ / $O((V + E)(C + 1))$ | $O(V + E)$ | Directed/undirected cycle checks and iterative Johnson's algorithm for elementary directed cycles (with `:max-cycles` cap) |
 | **Bipartiteness** | `bipartite?`, `partition`, `two-coloring` | $O(V + E)$ | $O(V)$ | BFS 2-colorability test and `{:left #{...} :right #{...}}` partition |
 | **Eulerian Paths & Circuits** | `has-eulerian-circuit?`, `has-eulerian-path?`, `eulerian-circuit`, `eulerian-path` | $O(V + E)$ | $O(V + E)$ | Existence tests and iterative Hierholzer construction |
 | **Cliques (Bron-Kerbosch)** | `all-maximal-cliques`, `max-clique`, `k-cliques` | $O(3^{V/3})$ | $O(V)$ | Bron-Kerbosch with Tomita pivoting for maximal, maximum, and $k$-cliques |
-| **Vertex Coloring** | `coloring-greedy`, `coloring-dsatur`, `coloring-exact`, `valid-coloring?` | $O(V^2)$–$O(k^V)$ | $O(V)$ | Welsh-Powell greedy, DSatur heuristic, and branch-and-bound exact coloring |
+| **Vertex Coloring** | `coloring-greedy`, `coloring-sdl`, `coloring-dsatur`, `coloring-exact`, `chordal-coloring`, `valid-coloring?` | $O(V + E)$–$O(k^V)$ | $O(V)$ | Welsh-Powell, Smallest-Degree-Last (SDL), DSatur, exact branch-and-bound, and linear-time chordal coloring |
 | **Planarity, Embedding & Kuratowski** | `planar?`, `planar-embedding`, `embedding-faces`, `kuratowski-witness` | $O(V)$ test/embed, $O(E V)$ witness | $O(V)$ | Brandes' linear-time Left-Right planarity, Euler-verifiable combinatorial embedding, face tracing, and $K_5$/$K_{3,3}$ witness |
 | **Tree Decomposition & Treewidth** | `tree-decomposition`, `treewidth-upper-bound`, `valid-tree-decomposition?` | $O(V^2)$–$O(V^3)$ | $O(V^2)$ | Min-degree and min-fill elimination heuristics + validity verifier |
 | **Weisfeiler-Lehman Hashing** | `node-labels`, `graph-hash`, `wl-isomorphic?` | $O(k(V + E \log V))$ | $O(V)$ | Pure `.cljc` 128-bit hex structural fingerprint and 1-WL isomorphism test |

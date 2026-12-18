@@ -226,3 +226,46 @@
    Time complexity: O(V + E). Space complexity: O(V + E)."
   [g]
   (some? (perfect-elimination-ordering g)))
+
+(defn chordal-max-clique
+  "Finds an exact maximum clique of undirected chordal graph `g` in linear time
+   using its Perfect Elimination Ordering (PEO): for each vertex `v`, `{v}` union
+   its later neighbors in the PEO forms a clique, and the largest such clique is
+   globally maximum.
+
+   Returns a set `#{...}`, or `nil` if `g` is directed or not chordal.
+   Time complexity: O(V + E). Space complexity: O(V + E)."
+  [g]
+  (when-let [peo (perfect-elimination-ordering g)]
+    (if (empty? peo)
+      #{}
+      (let [pos       (zipmap peo (range))
+            out-edges (:out-edges g)]
+        (reduce (fn [best v]
+                  (let [pv     (get pos v)
+                        clique (reduce (fn [s u]
+                                         (if (> (get pos u) pv) (conj s u) s))
+                                       #{v}
+                                       (keys (get out-edges v)))]
+                    (if (> (count clique) (count best)) clique best)))
+                #{}
+                peo)))))
+
+(defn chordal-max-independent-set
+  "Finds an exact maximum independent set of undirected chordal graph `g` in
+   linear time via a greedy forward pass over its Perfect Elimination Ordering
+   (PEO).
+
+   Returns a set `#{...}`, or `nil` if `g` is directed or not chordal.
+   Time complexity: O(V + E). Space complexity: O(V + E)."
+  [g]
+  (when-let [peo (perfect-elimination-ordering g)]
+    (let [out-edges (:out-edges g)]
+      (first
+       (reduce (fn [[indep blocked] v]
+                 (if (contains? blocked v)
+                   [indep blocked]
+                   [(conj indep v)
+                    (into (conj blocked v) (keys (get out-edges v)))]))
+               [#{} #{}]
+               peo)))))

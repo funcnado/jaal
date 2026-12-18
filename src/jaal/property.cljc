@@ -83,6 +83,20 @@
    Time complexity: O(V + E). Space complexity: O(V + E)."
   structure/perfect-elimination-ordering)
 
+(def ^{:arglists '([g])} chordal-max-clique
+  "Finds an exact maximum clique of undirected chordal graph `g` in linear time
+   via its PEO, or returns `nil` if `g` is directed or not chordal.
+
+   Time complexity: O(V + E)."
+  structure/chordal-max-clique)
+
+(def ^{:arglists '([g])} chordal-max-independent-set
+  "Finds an exact maximum independent set of undirected chordal graph `g` in
+   linear time via its PEO, or returns `nil` if `g` is directed or not chordal.
+
+   Time complexity: O(V + E)."
+  structure/chordal-max-independent-set)
+
 ;; Cyclicity
 (def ^{:arglists '([g])} acyclic?
   "Returns `true` if `g` contains no cycles (logical complement of `cyclic?`).
@@ -195,6 +209,19 @@
    contains a self-loop.
    Time complexity: O(V^2)."
   coloring/coloring-greedy)
+
+(def ^{:arglists '([g])} coloring-sdl
+  "Computes a proper vertex coloring using Smallest-Degree-Last (SDL) ordering
+   in O(V + E), guaranteeing at most `degeneracy(g) + 1` colors.
+   Returns `{:chromatic-number k :colors {node color ...}}`, or `nil` if `g`
+   contains a self-loop."
+  coloring/coloring-sdl)
+
+(def ^{:arglists '([g])} chordal-coloring
+  "Computes an exact minimum vertex coloring of undirected chordal graph `g` in
+   linear time via reverse PEO, or returns `nil` if `g` is directed, not chordal,
+   or contains a self-loop."
+  coloring/chordal-coloring)
 
 (def ^{:arglists '([g])} coloring-dsatur
   "Computes a proper vertex coloring using the DSatur heuristic (at each step,
