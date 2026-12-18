@@ -130,6 +130,43 @@
                  (prop/acyclic? gr)
                  (every? #(<= (jaal/in-degree gr %) 1) (jaal/nodes gr)))))))
 
+(defn- canonical-cycle
+  "Rotates a cycle vector so its smallest element comes first."
+  [c]
+  (let [n   (count c)
+        idx (loop [i 1 best 0]
+              (if (< i n)
+                (if (neg? (compare (nth c i) (nth c best)))
+                  (recur (inc i) i)
+                  (recur (inc i) best))
+                best))]
+    (into (subvec c idx) (subvec c 0 idx))))
+
+(defn- valid-directed-simple-cycle?
+  [g c]
+  (and (vector? c)
+       (pos? (count c))
+       (= (count c) (count (set c)))
+       (let [k (count c)]
+         (every? (fn [i]
+                   (jaal/has-edge? g (nth c i) (nth c (mod (inc i) k))))
+                 (range k)))))
+
+(defspec simple-cycles-validity-uniqueness-and-cyclicity-agreement 60
+  (prop-check/for-all [[gr cap] (gen/let [n   (gen/choose 0 6)
+                                          e   (gen/choose 0 14)
+                                          gr  (g/gen-graph-custom :directed n e (gen/return 1))
+                                          cap (gen/choose 0 6)]
+                                  [gr cap])]
+    (let [cs     (prop/simple-cycles gr)
+          cs-cap (prop/simple-cycles gr {:max-cycles cap})
+          canon  (mapv canonical-cycle cs)]
+      (and (= (empty? cs) (prop/acyclic? gr))
+           (every? #(valid-directed-simple-cycle? gr %) cs)
+           (= (count canon) (count (set canon)))
+           (= (count cs-cap) (min cap (count cs)))
+           (every? #(valid-directed-simple-cycle? gr %) cs-cap)))))
+
 ;; =============================================================================
 ;; Eulerian Properties
 ;; =============================================================================

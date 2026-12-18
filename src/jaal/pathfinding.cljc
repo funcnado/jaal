@@ -90,6 +90,13 @@
   "Returns true if a negative-weight cycle is reachable from `from` in `g`."
   bf/negative-cycle?)
 
+(def ^{:arglists '([g] [g from] [g from opts])} negative-cycle
+  "Finds a simple negative-weight cycle in `g` using Bellman-Ford, returning
+   `{:nodes [v0 v1 ... v0], :weight total}` or `nil` if none exists.
+   1-arity searches the entire graph; 2/3-arity searches cycles reachable from
+   `from` (or the entire graph when `from` is `nil`)."
+  bf/negative-cycle)
+
 ;; Implicit weighted shortest paths (state-space search)
 (def ^{:arglists '([from successors-fn goal-pred] [from successors-fn goal-pred opts])} implicit-dijkstra
   "Finds a shortest path in an implicit weighted graph using Dijkstra's algorithm.

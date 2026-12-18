@@ -77,16 +77,38 @@
         (and (= (:weight pb) (:weight pbi) (:weight pd))
              (= (inc (:weight pb)) (count (:nodes pb)) (count (:nodes pbi))))))))
 
+(defn- valid-negative-cycle?
+  [g {:keys [nodes weight]}]
+  (and (vector? nodes)
+       (>= (count nodes) 2)
+       (= (first nodes) (peek nodes))
+       (= (count (butlast nodes)) (count (set (butlast nodes))))
+       (every? (fn [[u v]] (jaal/has-edge? g u v))
+               (partition 2 1 nodes))
+       (let [w-sum (reduce + 0 (map (fn [[u v]] (get-in g [:out-edges u v]))
+                                    (partition 2 1 nodes)))]
+         (and (= w-sum weight) (neg? weight)))))
+
 (defspec negative-cycle-consistency-between-bf-fw-johnson 100
   (prop/for-all [gr gen-neg-directed]
     (let [fw (pf/floyd-warshall gr)
-          jn (pf/johnson gr)]
+          jn (pf/johnson gr)
+          nc (pf/negative-cycle gr)]
       (if (= :negative-cycle fw)
         (and (= :negative-cycle jn)
+             (some? nc)
+             (valid-negative-cycle? gr nc)
              ;; At least one node must see a reachable negative cycle in Bellman-Ford
-             (boolean (some #(pf/negative-cycle? gr %) (jaal/nodes gr))))
+             (boolean (some (fn [u]
+                              (when (pf/negative-cycle? gr u)
+                                (let [wu (pf/negative-cycle gr u)]
+                                  (and (some? wu) (valid-negative-cycle? gr wu)))))
+                            (jaal/nodes gr))))
         (and (= fw jn)
-             (every? #(not (pf/negative-cycle? gr %)) (jaal/nodes gr)))))))
+             (nil? nc)
+             (every? #(and (not (pf/negative-cycle? gr %))
+                           (nil? (pf/negative-cycle gr %)))
+                     (jaal/nodes gr)))))))
 
 (defspec implicit-bellman-ford-matches-materialized-bellman-ford 100
   (prop/for-all [gr gen-neg-directed]

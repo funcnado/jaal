@@ -136,14 +136,31 @@
       (is (= :negative-cycle
              (bf/implicit-shortest-path 1 #(get cyc % []) #(= % 99) {:max-iterations 10})))))
 
-  (testing "Bellman-Ford, Floyd-Warshall, and Johnson detect negative cycles"
-    (let [cyc (jaal/from-edges :directed [[1 2 1] [2 3 -5] [3 1 1]])]
+  (testing "Bellman-Ford, Floyd-Warshall, and Johnson detect negative cycles and extract witnesses"
+    (let [cyc      (jaal/from-edges :directed [[1 2 1] [2 3 -5] [3 1 1]])
+          tail-cyc (jaal/from-edges :directed [[0 1 10] [1 2 1] [2 3 -5] [3 1 1] [9 10 1]])
+          loop-g   (jaal/from-edges :directed [[1 1 -2]])
+          no-neg   (jaal/from-edges :directed [[:a :b 4] [:a :c 5] [:c :b -3] [:b :d 2]])]
       (is (= :negative-cycle (pf/bellman-ford cyc 1 3)))
       (is (= :negative-cycle (bf/single-source-distances cyc 1)))
       (is (true? (pf/negative-cycle? cyc 1)))
       (is (= :negative-cycle (pf/floyd-warshall cyc)))
       (is (= :negative-cycle (pf/johnson cyc)))
-      (is (= :negative-cycle (pf/distance-matrix cyc [1 2 3])))))
+      (is (= :negative-cycle (pf/distance-matrix cyc [1 2 3])))
+      ;; Witness extraction: whole-graph, from-source, tail, self-loop, and nil cases
+      (let [w1 (pf/negative-cycle cyc)
+            w2 (pf/negative-cycle tail-cyc 0)
+            w3 (pf/negative-cycle loop-g)]
+        (is (= -3 (:weight w1)))
+        (is (= (first (:nodes w1)) (peek (:nodes w1))))
+        (is (= #{1 2 3} (set (:nodes w1))))
+        (is (= -3 (:weight w2)))
+        (is (= #{1 2 3} (set (:nodes w2))))
+        (is (= {:nodes [1 1] :weight -2} w3)))
+      (is (nil? (pf/negative-cycle tail-cyc 9)))
+      (is (some? (pf/negative-cycle tail-cyc)))
+      (is (nil? (pf/negative-cycle no-neg)))
+      (is (nil? (pf/negative-cycle (jaal/directed))))))
 
   (testing "Floyd-Warshall, Johnson, and Distance Matrix agree on negative-edge DAG"
     (let [g  (jaal/from-edges :directed [[:a :b 4] [:a :c 5] [:c :b -3] [:b :d 2]])

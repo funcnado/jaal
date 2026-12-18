@@ -96,6 +96,14 @@
    Time complexity: O(V + E). Space complexity: O(V)."
   cyclicity/cyclic?)
 
+(def ^{:arglists '([g] [g opts])} simple-cycles
+  "Enumerates all elementary (simple) directed cycles in `g` using Johnson's
+   algorithm, returning vectors `[v0 v1 ... vk]` of distinct vertices in cycle
+   order. Supports `:max-cycles` cap in `opts`.
+
+   Time complexity: O((V + E)(C + 1))."
+  cyclicity/simple-cycles)
+
 ;; Bipartite
 (def ^{:arglists '([g])} bipartite?
   "Returns `true` if `g` is bipartite (2-colorable, no odd cycles or self-loops).

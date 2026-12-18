@@ -113,7 +113,7 @@ Complete catalog of algorithms, data structures, generators, and pure I/O utilit
 | **A\* Search** | `jaal.pathfinding/a-star` | $O((V + E) \log V)$ | $O(V)$ | Heuristic-guided shortest path for admissible heuristics |
 | **Bidirectional BFS** | `jaal.pathfinding/bidirectional-bfs` | $O(V + E)$ | $O(V)$ | Meet-in-the-middle unweighted single-pair shortest path |
 | **Bidirectional Dijkstra** | `jaal.pathfinding/bidirectional-dijkstra` | $O((V + E) \log V)$ | $O(V)$ | Meet-in-the-middle weighted shortest path using $O(1)$ `transpose` |
-| **Bellman-Ford** | `jaal.pathfinding/bellman-ford`, `negative-cycle?` | $O(V \cdot E)$ | $O(V)$ | Supports negative weights and detects reachable negative cycles |
+| **Bellman-Ford** | `jaal.pathfinding/bellman-ford`, `negative-cycle?`, `negative-cycle` | $O(V \cdot E)$ | $O(V)$ | Supports negative weights, reachable negative-cycle detection, and negative-cycle witness extraction |
 | **Implicit Pathfinding** | `jaal.pathfinding/implicit-dijkstra`, `implicit-a-star`, `implicit-bellman-ford` | $O((V + E) \log V)$ / $O(VE)$ | $O(V)$ | Shortest paths over lazy `(fn [node] [[nbr weight] ...])` state spaces |
 | **Floyd-Warshall** | `jaal.pathfinding/floyd-warshall` | $O(V^3)$ | $O(V^2)$ | Dense all-pairs shortest paths (supports negative weights, detects negative cycles) |
 | **Johnson's Algorithm** | `jaal.pathfinding/johnson` | $O(V^2 \log V + V E)$ | $O(V^2)$ | Sparse all-pairs shortest paths via Bellman-Ford reweighting + Dijkstra |
@@ -208,7 +208,7 @@ All exposed via `jaal.property`:
 | :--- | :--- | :--- | :--- | :--- |
 | **Structural Predicates** | `tree?`, `forest?`, `arborescence?`, `arborescence-root`, `branching?`, `complete?`, `regular?`, `minimum-degree`, `connected?`, `strongly-connected?`, `weakly-connected?` | $O(V + E)$–$O(V^2)$ | $O(V)$ | Core structural invariants for directed & undirected graphs |
 | **Chordality & PEO** | `chordal?`, `perfect-elimination-ordering` | $O(V + E)$ | $O(V + E)$ | Linear-time Maximum Cardinality Search (MCS) + PEO verification |
-| **Cyclicity** | `acyclic?`, `cyclic?` | $O(V + E)$ | $O(V)$ | Directed and undirected cycle detection (including self-loops) |
+| **Cyclicity & Simple Cycles** | `acyclic?`, `cyclic?`, `simple-cycles` | $O(V + E)$ / $O((V + E)(C + 1))$ | $O(V + E)$ | Directed/undirected cycle checks and iterative Johnson's algorithm for elementary directed cycles (with `:max-cycles` cap) |
 | **Bipartiteness** | `bipartite?`, `partition`, `two-coloring` | $O(V + E)$ | $O(V)$ | BFS 2-colorability test and `{:left #{...} :right #{...}}` partition |
 | **Eulerian Paths & Circuits** | `has-eulerian-circuit?`, `has-eulerian-path?`, `eulerian-circuit`, `eulerian-path` | $O(V + E)$ | $O(V + E)$ | Existence tests and iterative Hierholzer construction |
 | **Cliques (Bron-Kerbosch)** | `all-maximal-cliques`, `max-clique`, `k-cliques` | $O(3^{V/3})$ | $O(V)$ | Bron-Kerbosch with Tomita pivoting for maximal, maximum, and $k$-cliques |

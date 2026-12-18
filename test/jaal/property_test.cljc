@@ -67,7 +67,32 @@
       (is (prop/cyclic? dloop))
       (is (prop/acyclic? tree))
       (is (prop/cyclic? ucyc))
-      (is (prop/cyclic? uloop)))))
+      (is (prop/cyclic? uloop))))
+
+  (testing "Johnson elementary simple-cycles enumeration and :max-cycles"
+    (let [dag   (jaal/from-edges :directed [[1 2] [1 3] [2 4] [3 4]])
+          dcyc  (jaal/from-edges :directed [[1 2] [2 3] [3 1]])
+          dloop (jaal/from-edges :directed [[1 1]])
+          ;; Complete directed K4 without self-loops: C(4,2)*1! + C(4,3)*2! + C(4,4)*3! = 20
+          dk4   (jaal/from-edges :directed
+                                 (for [u (range 4) v (range 4) :when (not= u v)] [u v]))
+          ;; Two SCCs + self-loop on shared vertex
+          multi (jaal/from-edges :directed [[0 1] [1 0] [1 1] [2 3] [3 4] [4 2] [0 2]])]
+      (is (= [] (prop/simple-cycles (jaal/directed))))
+      (is (= [] (prop/simple-cycles dag)))
+      (is (= [[1]] (prop/simple-cycles dloop)))
+      (is (= 1 (count (prop/simple-cycles dcyc))))
+      (is (= #{1 2 3} (set (first (prop/simple-cycles dcyc)))))
+      (is (= 20 (count (prop/simple-cycles dk4))))
+      (is (= 3 (count (prop/simple-cycles multi))))
+      (is (= [] (prop/simple-cycles dk4 {:max-cycles 0})))
+      (is (= 5 (count (prop/simple-cycles dk4 {:max-cycles 5}))))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"directed"
+                            (prop/simple-cycles (jaal/undirected))))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #":max-cycles"
+                            (prop/simple-cycles dk4 {:max-cycles -1}))))))
 
 ;; =============================================================================
 ;; Eulerian

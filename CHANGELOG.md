@@ -8,6 +8,8 @@ All notable changes to Jaal will be documented in this file.
 - **Personalized PageRank (`jaal.centrality`)**: Added `:personalization` teleportation-vector support to `pagerank` and a `personalized-pagerank` helper accepting `{node weight}` maps or seed collections, with zero-repack `CSRGraph` support.
 - **Graph Center, Periphery & Pseudo-Periphery (`jaal.health`)**: Added `eccentricities`, `center`, `periphery`, and `pseudo-periphery` alongside `eccentricity`, `diameter`, and `radius`.
 - **Metric $K$-Center (`jaal.approximate`)**: Added Gonzalez's 2-approximation farthest-first `k-center` returning `{:centers :radius :assignments}` with deterministic `:start` / `:seed` support.
+- **Elementary Simple Cycles (`jaal.property`)**: Added iterative Johnson's algorithm (`simple-cycles`) for enumerating all elementary directed cycles in $O((V + E)(C + 1))$ with an optional `:max-cycles` cap.
+- **Negative-Cycle Witness (`jaal.pathfinding`)**: Added `negative-cycle` to Bellman-Ford, extracting a simple negative-weight cycle `{:nodes [v0 ... v0], :weight total}` either globally or reachable from a given source.
 
 ## 0.3.0 — 2026-12-10
 
