@@ -1,6 +1,7 @@
 (ns jaal.health
   "Graph health, distance, assortativity, and efficiency metrics:
-   `eccentricity`, `diameter`, `radius`, `assortativity`,
+   `eccentricity`, `eccentricities`, `diameter`, `radius`, `center`,
+   `periphery`, `pseudo-periphery`, `assortativity`,
    `average-path-length`, `efficiency`, `global-efficiency`,
    `local-efficiency`, and `average-local-efficiency`."
   (:require [jaal.model :as model]
@@ -13,8 +14,14 @@
     (if (pos? df) (/ 1.0 df) 0.0)))
 
 ;; =============================================================================
-;; Eccentricity, Diameter & Radius
+;; Eccentricity, Diameter, Radius, Center & Periphery
 ;; =============================================================================
+
+(defn- max-dist
+  [dists zero cmp]
+  (reduce (fn [mx d] (if (pos? (cmp d mx)) d mx))
+          zero
+          (vals dists)))
 
 (defn eccentricity
   "Computes the eccentricity of `node` in `g` — the maximum shortest-path
@@ -32,9 +39,30 @@
            cmp   (get opts :compare compare)
            dists (dijkstra/single-source-distances g node opts)]
        (when (= (count dists) n)
-         (reduce (fn [mx d] (if (pos? (cmp d mx)) d mx))
-                 zero
-                 (vals dists)))))))
+         (max-dist dists zero cmp))))))
+
+(defn eccentricities
+  "Computes a map `{node eccentricity}` for every node in `g`.
+   Returns `{}` for an empty graph, or `nil` if `g` is disconnected
+   (not strongly connected for directed graphs).
+
+   `opts`: `:zero`, `:add`, `:compare`.
+   Time complexity: O(V * (V + E) log V)."
+  ([g] (eccentricities g {}))
+  ([g opts]
+   (let [nodes (keys (:nodes g))
+         n     (count nodes)
+         zero  (get opts :zero 0)
+         cmp   (get opts :compare compare)]
+     (if (zero? n)
+       {}
+       (reduce (fn [acc u]
+                 (let [dists (dijkstra/single-source-distances g u opts)]
+                   (if (< (count dists) n)
+                     (reduced nil)
+                     (assoc acc u (max-dist dists zero cmp)))))
+               {}
+               nodes)))))
 
 (defn diameter
   "Computes the diameter of `g` — the maximum eccentricity over all nodes.
@@ -73,6 +101,93 @@
                    (reduced nil)))
                nil
                nodes)))))
+
+(defn center
+  "Returns the set of central nodes in `g` — all nodes whose eccentricity equals
+   the graph's `radius` (minimum eccentricity).
+   Returns `#{}` if `g` is empty, or `nil` if `g` is disconnected
+   (not strongly connected for directed graphs).
+
+   `opts`: `:zero`, `:add`, `:compare`.
+   Time complexity: O(V * (V + E) log V)."
+  ([g] (center g {}))
+  ([g opts]
+   (when-let [eccs (eccentricities g opts)]
+     (if (empty? eccs)
+       #{}
+       (let [cmp (get opts :compare compare)
+             rad (reduce (fn [mn d] (if (or (nil? mn) (neg? (cmp d mn))) d mn))
+                         nil
+                         (vals eccs))]
+         (reduce-kv (fn [s u d]
+                      (if (zero? (cmp d rad)) (conj s u) s))
+                    #{}
+                    eccs))))))
+
+(defn periphery
+  "Returns the set of peripheral nodes in `g` — all nodes whose eccentricity
+   equals the graph's `diameter` (maximum eccentricity).
+   Returns `#{}` if `g` is empty, or `nil` if `g` is disconnected
+   (not strongly connected for directed graphs).
+
+   `opts`: `:zero`, `:add`, `:compare`.
+   Time complexity: O(V * (V + E) log V)."
+  ([g] (periphery g {}))
+  ([g opts]
+   (when-let [eccs (eccentricities g opts)]
+     (if (empty? eccs)
+       #{}
+       (let [cmp  (get opts :compare compare)
+             diam (reduce (fn [mx d] (if (or (nil? mx) (pos? (cmp d mx))) d mx))
+                          nil
+                          (vals eccs))]
+         (reduce-kv (fn [s u d]
+                      (if (zero? (cmp d diam)) (conj s u) s))
+                    #{}
+                    eccs))))))
+
+(defn pseudo-periphery
+  "Returns the set of pseudo-peripheral nodes in `g` — all nodes `v` such that
+   every node `u` at maximum distance from `v` (`d(v, u) == ecc(v)`) satisfies
+   `ecc(u) == ecc(v)`.
+   Returns `#{}` if `g` is empty, or `nil` if `g` is disconnected
+   (not strongly connected for directed graphs).
+
+   `opts`: `:zero`, `:add`, `:compare`.
+   Time complexity: O(V * (V + E) log V)."
+  ([g] (pseudo-periphery g {}))
+  ([g opts]
+   (let [nodes (keys (:nodes g))
+         n     (count nodes)
+         zero  (get opts :zero 0)
+         cmp   (get opts :compare compare)]
+     (if (zero? n)
+       #{}
+       (when-let [all-dists (reduce (fn [acc u]
+                                      (let [dists (dijkstra/single-source-distances g u opts)]
+                                        (if (< (count dists) n)
+                                          (reduced nil)
+                                          (assoc acc u dists))))
+                                    {}
+                                    nodes)]
+         (let [eccs (reduce-kv (fn [acc u dists]
+                                 (assoc acc u (max-dist dists zero cmp)))
+                               {}
+                               all-dists)]
+           (reduce-kv
+            (fn [ps v dists]
+              (let [ev (get eccs v)
+                    ok? (reduce-kv
+                         (fn [_ u d]
+                           (if (and (zero? (cmp d ev))
+                                    (not (zero? (cmp (get eccs u) ev))))
+                             (reduced false)
+                             true))
+                         true
+                         dists)]
+                (if ok? (conj ps v) ps)))
+            #{}
+            all-dists)))))))
 
 ;; =============================================================================
 ;; Degree Assortativity (Newman)

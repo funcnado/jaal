@@ -3,6 +3,7 @@
             [jaal.approximate :as approx]
             [jaal.centrality :as cent]
             [jaal.core :as jaal]
+            [jaal.csr :as csr]
             [jaal.generator.classic :as classic]
             [jaal.health :as health]
             [jaal.property :as prop]))
@@ -86,7 +87,52 @@
       (is (= {} (cent/pagerank (jaal/undirected))))
       (is (= {:hubs {} :authorities {}} (cent/hits (jaal/directed))))
       (is (= {} (cent/eigenvector (jaal/undirected))))
-      (is (= {} (cent/katz (jaal/undirected)))))))
+      (is (= {} (cent/katz (jaal/undirected))))))
+
+  (testing "Personalized PageRank (map, seed coll, CSR parity, dangling, validation)"
+    (let [bar   (classic/barbell 4 1)
+          dag   (jaal/from-edges :directed [[0 2] [0 3] [1 2] [1 3]])
+          csr-b (csr/from-graph bar)
+          csr-i (csr/from-edges :undirected 5 [[0 1] [1 2] [2 3] [3 4]])
+          unif  (zipmap (jaal/nodes bar) (repeat 1.0))
+          pr0   (cent/pagerank bar)
+          pr-u  (cent/pagerank bar {:personalization unif})
+          ppr0  (cent/personalized-pagerank bar #{0})
+          ppr-m (cent/personalized-pagerank bar {0 3.0 1 1.0})
+          ppr-c (cent/personalized-pagerank csr-b #{0})
+          ppr-d (cent/personalized-pagerank dag [0])]
+      ;; Uniform personalization matches standard PageRank
+      (doseq [u (jaal/nodes bar)]
+        (is (close? (get pr0 u) (get pr-u u) 1e-4)))
+      ;; Scores sum to 1.0 and bias toward seed clique
+      (is (close? 1.0 (reduce + 0.0 (vals ppr0))))
+      (is (close? 1.0 (reduce + 0.0 (vals ppr-m))))
+      (is (close? 1.0 (reduce + 0.0 (vals ppr-d))))
+      (is (> (get ppr0 0) (get ppr0 5)))
+      (is (> (get ppr0 1) (get ppr0 6)))
+      ;; Seed node 0 in DAG gets strictly more rank than unseeded source 1
+      (is (> (get ppr-d 0) (get ppr-d 1)))
+      ;; CSR parity (both labeled CSRGraph and compact integer CSRGraph)
+      (doseq [u (jaal/nodes bar)]
+        (is (close? (get ppr0 u) (get ppr-c u) 1e-6)))
+      (let [ppr-ci (cent/personalized-pagerank csr-i {0 1.0})]
+        (is (close? 1.0 (reduce + 0.0 (vals ppr-ci))))
+        (is (> (get ppr-ci 0) (get ppr-ci 4))))
+      ;; Empty graph
+      (is (= {} (cent/personalized-pagerank (jaal/undirected) #{0})))
+      ;; Validation errors
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"non-negative"
+                            (cent/pagerank bar {:personalization {0 -1.0}})))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"positive"
+                            (cent/pagerank bar {:personalization {0 0.0}})))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"positive"
+                            (cent/personalized-pagerank bar #{:absent})))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"map"
+                            (cent/pagerank bar {:personalization [0 1]}))))))
 
 ;; =============================================================================
 ;; Health Metrics
@@ -110,6 +156,41 @@
       (is (nil? (health/diameter disc)))
       (is (nil? (health/radius disc)))
       (is (nil? (health/diameter (jaal/undirected))))))
+
+  (testing "eccentricities, center, periphery, and pseudo-periphery"
+    (let [p5   (classic/path 5)
+          p4   (classic/path 4)
+          s5   (classic/star 5)
+          k4   (classic/complete 4)
+          ;; C6 (0-1-2-3-4-5-0) + pendant edge (0-6):
+          ;; ecc = {0 3, 1 3, 2 3, 3 4, 4 3, 5 3, 6 4}
+          ;; periphery = #{3 6}, pseudo-periphery = #{1 3 5 6}
+          c6p  (jaal/add-edge (classic/cycle-graph 6) 0 6 1)
+          disc (jaal/from-edges :undirected [[0 1] [2 3]])
+          one  (jaal/add-node (jaal/undirected) :only)
+          emp  (jaal/undirected)]
+      (is (= {0 4 1 3 2 2 3 3 4 4} (health/eccentricities p5)))
+      (is (= #{2} (health/center p5)))
+      (is (= #{0 4} (health/periphery p5)))
+      (is (= #{0 4} (health/pseudo-periphery p5)))
+      (is (= #{1 2} (health/center p4)))
+      (is (= #{0 3} (health/periphery p4)))
+      (is (= #{0} (health/center s5)))
+      (is (= #{1 2 3 4} (health/periphery s5)))
+      (is (= #{0 1 2 3} (health/center k4) (health/periphery k4) (health/pseudo-periphery k4)))
+      (is (= {0 3 1 3 2 3 3 4 4 3 5 3 6 4} (health/eccentricities c6p)))
+      (is (= #{0 1 2 4 5} (health/center c6p)))
+      (is (= #{3 6} (health/periphery c6p)))
+      (is (= #{1 3 5 6} (health/pseudo-periphery c6p)))
+      ;; Single node, empty, disconnected
+      (is (= {:only 0} (health/eccentricities one)))
+      (is (= #{:only} (health/center one) (health/periphery one) (health/pseudo-periphery one)))
+      (is (= {} (health/eccentricities emp)))
+      (is (= #{} (health/center emp) (health/periphery emp) (health/pseudo-periphery emp)))
+      (is (nil? (health/eccentricities disc)))
+      (is (nil? (health/center disc)))
+      (is (nil? (health/periphery disc)))
+      (is (nil? (health/pseudo-periphery disc)))))
 
   (testing "assortativity, average-path-length, global & local efficiency"
     (let [s5   (classic/star 5)
@@ -178,4 +259,35 @@
       (doseq [f [approx/transitivity approx/vertex-cover approx/max-clique]]
         (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                               #"undirected"
-                              (f (jaal/directed))))))))
+                              (f (jaal/directed)))))))
+
+  (testing "metric k-center (Gonzalez 2-approximation)"
+    (let [p5   (classic/path 5)
+          disc (jaal/from-edges :undirected [[0 1] [2 3]])
+          emp  (jaal/undirected)
+          r1   (approx/k-center p5 1 {:start 0})
+          r1m  (approx/k-center p5 1 {:start 2})
+          r2   (approx/k-center p5 2 {:start 0})
+          r5   (approx/k-center p5 5 {:start 0})
+          r9   (approx/k-center p5 9 {:start 0})]
+      (is (= {:centers [0] :radius 4 :assignments {0 0 1 0 2 0 3 0 4 0}} r1))
+      (is (= 2 (:radius r1m)))
+      (is (= [0 4] (:centers r2)))
+      (is (= 2 (:radius r2)))
+      (is (= 5 (count (:centers r5))))
+      (is (= 0 (:radius r5)))
+      (is (= 5 (count (:centers r9))))
+      (is (= 0 (:radius r9)))
+      ;; Seed determinism
+      (is (= (approx/k-center p5 2 {:seed 42})
+             (approx/k-center p5 2 {:seed 42})))
+      ;; Empty and disconnected
+      (is (= {:centers [] :radius nil :assignments {}} (approx/k-center emp 2)))
+      (is (nil? (approx/k-center disc 2 {:start 0})))
+      ;; Validation
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"positive integer"
+                            (approx/k-center p5 0)))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"Start node"
+                            (approx/k-center p5 1 {:start :missing}))))))

@@ -9,7 +9,7 @@
 | Local connectivity | `degree`, `degree-total` | Normalized in/out/total degree (`:mode` `:total`, `:in`, `:out`) |
 | Distance to everyone | `closeness`, `harmonic` | Inverse shortest-path distance (`harmonic` handles disconnected graphs natively; `closeness` supports `:wf-improved?`) |
 | Gatekeepers & bridges | `betweenness`, `edge-betweenness` | Fraction of shortest paths passing through a node or edge (Brandes) |
-| Link flow & hubs | `pagerank`, `hits` | Dangling-aware stationary random-walk rank; Kleinberg `{:hubs :authorities}` |
+| Link flow & hubs | `pagerank`, `personalized-pagerank`, `hits` | Dangling-aware stationary/personalized random-walk rank; Kleinberg `{:hubs :authorities}` |
 | Spectral influence | `eigenvector`, `katz`, `alpha` | Recursive neighbor influence (with optional attenuation `:alpha` / `:beta`) |
 
 ```clojure
@@ -28,6 +28,7 @@
 
 ;; PageRank sums to ~1.0 across all vertices
 (cent/pagerank barbell {:damping 0.85})
+(cent/personalized-pagerank barbell #{0})
 ```
 
 ## Graph Health & Efficiency Metrics
@@ -40,6 +41,9 @@
 (health/diameter barbell)          ;; => 5
 (health/radius barbell)            ;; => 3
 (health/eccentricity barbell 0)    ;; => 5
+(health/center barbell)            ;; => #{6 7}
+(health/periphery barbell)         ;; => #{0 1 2 3 4 9 10 11 12 13}
+(health/pseudo-periphery barbell)
 (health/assortativity barbell)     ;; Newman's degree assortativity in [-1.0, 1.0]
 (health/average-path-length barbell)
 (health/global-efficiency barbell)
@@ -97,6 +101,7 @@ When exact all-pairs metrics (`health/diameter`, `cent/betweenness`, `cent/close
 (approx/closeness big {:samples 32 :seed 42})      ;; Eppstein-Wang pivot sampling
 (approx/transitivity big {:samples 500 :seed 42})  ;; wedge sampling
 (approx/vertex-cover big)                          ;; 2-approx via maximal matching
+(approx/k-center big 5 {:seed 42})                 ;; Gonzalez 2-approx metric k-center
 ```
 
 For large directed graphs, `jaal.connectivity/reachability-counts-estimate` also provides O(V)-space HyperLogLog reachability estimates.

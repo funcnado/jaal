@@ -4,7 +4,7 @@
    - `closeness` (with optional Wasserman-Faust correction `:wf-improved?`)
    - `harmonic`
    - `betweenness` & `edge-betweenness` (Brandes' algorithm)
-   - `pagerank` (dangling-node aware power iteration)
+   - `pagerank` & `personalized-pagerank` (dangling-node aware power iteration)
    - `hits` (Kleinberg's Hubs & Authorities)
    - `eigenvector`, `katz`, and `alpha` (Bonacich) centrality"
   (:require [clojure.math :as math]
@@ -345,17 +345,60 @@
   arr)
 
 ;; =============================================================================
-;; PageRank
+;; PageRank & Personalized PageRank
 ;; =============================================================================
+
+(defn- lookup-node-idx
+  [node->idx ^long n k]
+  (if (some? node->idx)
+    (get node->idx k)
+    (when (and (integer? k) (<= 0 k) (< k n))
+      (long k))))
+
+(defn- build-personalization-array
+  "Validates and normalizes `pers-map` (`{node weight}`) into a `double[]`
+   of length `n` summing to `1.0`. Throws `ex-info` on invalid weights or
+   non-positive total weight over nodes present in `g`."
+  [pers-map node->idx ^long n]
+  (when-not (map? pers-map)
+    (throw (ex-info (str "Expected :personalization to be a map of {node weight}, got: "
+                         (pr-str pers-map))
+                    {:personalization pers-map})))
+  (let [#?(:clj ^doubles arr :cljs arr) (csr/make-doubles n)
+        total (reduce-kv
+               (fn [acc k w]
+                 (when-not (and (number? w) (>= (double w) 0.0))
+                   (throw (ex-info (str "Expected non-negative numeric personalization weight for "
+                                        (pr-str k) ", got: " (pr-str w))
+                                   {:node k :weight w})))
+                 (if-let [idx (lookup-node-idx node->idx n k)]
+                   (let [wd (double w)]
+                     (aset arr (int idx) (+ (aget arr (int idx)) wd))
+                     (+ (double acc) wd))
+                   acc))
+               0.0
+               pers-map)]
+    (when-not (pos? total)
+      (throw (ex-info "Personalization weights over graph nodes must sum to a positive number"
+                      {:personalization pers-map})))
+    (let [inv-total (/ 1.0 total)]
+      (loop [i 0]
+        (when (< i n)
+          (aset arr i (* (aget arr i) inv-total))
+          (recur (inc i)))))
+    arr))
 
 (defn pagerank
   "Computes PageRank scores for all nodes in `g` via power iteration with
-   uniform dangling-node redistribution (scores sum to `1.0`).
+   dangling-node redistribution (scores sum to `1.0`).
 
    `opts` (optional map):
-   - `:damping`        — damping factor (default `0.85`)
-   - `:max-iterations` — iteration cap (default `100`)
-   - `:tolerance`      — L1 convergence threshold (default `1e-6`)
+   - `:damping`         — damping factor (default `0.85`)
+   - `:max-iterations`  — iteration cap (default `100`)
+   - `:tolerance`       — L1 convergence threshold (default `1e-6`)
+   - `:personalization` — optional map `{node weight}` of non-negative
+                          teleportation weights (normalized automatically);
+                          when omitted, uniform `1 / V` teleportation is used
 
    Time complexity: O(k * (V + E))."
   ([g] (pagerank g {}))
@@ -366,9 +409,12 @@
        (let [d        (double (get opts :damping 0.85))
              max-iter (long (get opts :max-iterations 100))
              tol      (double (get opts :tolerance 1e-6))
+             pers-opt (:personalization opts)
              inv-n    (/ 1.0 (double n))
-             base     (* (- 1.0 d) inv-n)
-             {:keys [nodes in-offsets in-srcs out-degs]} (graph->in-csr g)
+             {:keys [nodes node->idx in-offsets in-srcs out-degs]} (graph->in-csr g)
+             #?(:clj ^doubles pers :cljs pers)
+             (when (some? pers-opt)
+               (build-personalization-array pers-opt node->idx n))
              #?(:clj ^ints in-off :cljs in-off)   in-offsets
              #?(:clj ^ints in-src :cljs in-src)   in-srcs
              #?(:clj ^ints o-degs :cljs o-degs)   out-degs
@@ -379,7 +425,7 @@
              d-cnt    (loop [i 0 dc 0]
                         (if (< i n)
                           (let [deg (aget o-degs i)]
-                            (aset cur0 i inv-n)
+                            (aset cur0 i (if (some? pers) (aget pers i) inv-n))
                             (if (pos? deg)
                               (do (aset inv-od i (/ 1.0 (double deg)))
                                   (recur (inc i) dc))
@@ -394,36 +440,86 @@
                  (do (aset dang p (int i)) (recur (inc i) (inc p)))
                  (recur (inc i) p)))))
          (let [final-arr
-               (loop [iter 0
-                      #?(:clj ^doubles cur :cljs cur) cur0
-                      #?(:clj ^doubles nxt :cljs nxt) nxt0]
-                 (if (>= iter max-iter)
-                   cur
-                   (let [dang-sum (loop [k 0 s 0.0]
-                                    (if (< k d-cnt)
-                                      (recur (inc k) (+ s (aget cur (aget dang k))))
-                                      s))
-                         shift    (+ base (* d dang-sum inv-n))]
-                     (loop [i 0]
-                       (when (< i n)
-                         (aset contrib i (* (aget cur i) (aget inv-od i)))
-                         (recur (inc i))))
-                     (let [diff (loop [i 0 acc-diff 0.0]
-                                  (if (< i n)
-                                    (let [start  (aget in-off i)
-                                          end    (aget in-off (inc i))
-                                          in-sum (loop [k start s 0.0]
-                                                   (if (< k end)
-                                                     (recur (inc k) (+ s (aget contrib (aget in-src k))))
-                                                     s))
-                                          nv     (+ shift (* d in-sum))]
-                                      (aset nxt i nv)
-                                      (recur (inc i) (+ acc-diff (abs (- nv (aget cur i))))))
-                                    acc-diff))]
-                       (if (< diff tol)
-                         nxt
-                         (recur (inc iter) nxt cur))))))]
+               (if (some? pers)
+                 (loop [iter 0
+                        #?(:clj ^doubles cur :cljs cur) cur0
+                        #?(:clj ^doubles nxt :cljs nxt) nxt0]
+                   (if (>= iter max-iter)
+                     cur
+                     (let [dang-sum   (loop [k 0 s 0.0]
+                                        (if (< k d-cnt)
+                                          (recur (inc k) (+ s (aget cur (aget dang k))))
+                                          s))
+                           tele-scale (+ (- 1.0 d) (* d dang-sum))]
+                       (loop [i 0]
+                         (when (< i n)
+                           (aset contrib i (* (aget cur i) (aget inv-od i)))
+                           (recur (inc i))))
+                       (let [diff (loop [i 0 acc-diff 0.0]
+                                    (if (< i n)
+                                      (let [start  (aget in-off i)
+                                            end    (aget in-off (inc i))
+                                            in-sum (loop [k start s 0.0]
+                                                     (if (< k end)
+                                                       (recur (inc k) (+ s (aget contrib (aget in-src k))))
+                                                       s))
+                                            nv     (+ (* tele-scale (aget pers i)) (* d in-sum))]
+                                        (aset nxt i nv)
+                                        (recur (inc i) (+ acc-diff (abs (- nv (aget cur i))))))
+                                      acc-diff))]
+                         (if (< diff tol)
+                           nxt
+                           (recur (inc iter) nxt cur))))))
+                 (let [base (* (- 1.0 d) inv-n)]
+                   (loop [iter 0
+                          #?(:clj ^doubles cur :cljs cur) cur0
+                          #?(:clj ^doubles nxt :cljs nxt) nxt0]
+                     (if (>= iter max-iter)
+                       cur
+                       (let [dang-sum (loop [k 0 s 0.0]
+                                        (if (< k d-cnt)
+                                          (recur (inc k) (+ s (aget cur (aget dang k))))
+                                          s))
+                             shift    (+ base (* d dang-sum inv-n))]
+                         (loop [i 0]
+                           (when (< i n)
+                             (aset contrib i (* (aget cur i) (aget inv-od i)))
+                             (recur (inc i))))
+                         (let [diff (loop [i 0 acc-diff 0.0]
+                                      (if (< i n)
+                                        (let [start  (aget in-off i)
+                                              end    (aget in-off (inc i))
+                                              in-sum (loop [k start s 0.0]
+                                                       (if (< k end)
+                                                         (recur (inc k) (+ s (aget contrib (aget in-src k))))
+                                                         s))
+                                              nv     (+ shift (* d in-sum))]
+                                          (aset nxt i nv)
+                                          (recur (inc i) (+ acc-diff (abs (- nv (aget cur i))))))
+                                        acc-diff))]
+                           (if (< diff tol)
+                             nxt
+                             (recur (inc iter) nxt cur))))))))]
            (doubles->node-map nodes n final-arr)))))))
+
+(defn personalized-pagerank
+  "Computes Personalized PageRank biased toward `personalization` — either a
+   map `{node weight}` of non-negative teleportation weights or a collection of
+   seed node IDs (weighted equally).
+
+   `opts` (optional map): `:damping` (0.85), `:max-iterations` (100),
+   `:tolerance` (1e-6).
+
+   Time complexity: O(k * (V + E))."
+  ([g personalization] (personalized-pagerank g personalization {}))
+  ([g personalization opts]
+   (let [pers-map (cond
+                    (map? personalization)  personalization
+                    (coll? personalization) (zipmap personalization (repeat 1.0))
+                    :else (throw (ex-info (str "Expected personalization map or seed collection, got: "
+                                               (pr-str personalization))
+                                          {:personalization personalization})))]
+     (pagerank g (assoc opts :personalization pers-map)))))
 
 ;; =============================================================================
 ;; HITS (Hubs & Authorities)

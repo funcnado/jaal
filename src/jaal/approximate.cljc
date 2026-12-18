@@ -7,6 +7,7 @@
    - `transitivity` (wedge sampling)
    - `vertex-cover` (Gavril 2-approximation via maximal matching)
    - `max-clique` (greedy high-degree clique heuristic)
+   - `k-center` (Gonzalez's 2-approximation for metric k-center)
    - `tree-decomposition` & `treewidth-upper-bound` (elimination heuristics)
 
    All randomized routines support deterministic `:seed` via `jaal.internal.rng`."
@@ -329,6 +330,80 @@
                                  #{}
                                  candidates)]
           (recur next-cands (conj clique best)))))))
+
+;; =============================================================================
+;; Metric K-Center (Gonzalez's 2-Approximation)
+;; =============================================================================
+
+(defn k-center
+  "Computes a 2-approximation to the metric `k`-center facility location problem
+   using Gonzalez's farthest-first traversal heuristic.
+
+   Selects `min(k, V)` center nodes to minimize the maximum shortest-path
+   distance from any node to its nearest chosen center. On connected undirected
+   graphs with non-negative edge weights, the returned `:radius` is guaranteed
+   to be at most `2 * OPT`.
+
+   `opts` (optional map):
+   - `:start`   — initial center node ID (must exist in `g`)
+   - `:seed`    — deterministic RNG seed used to pick the initial center when
+                  `:start` is omitted
+   - `:zero`, `:add`, `:compare` — custom weight algebra
+
+   Returns:
+   - `{:centers [c1 ...], :radius r, :assignments {node nearest-center}}`
+   - `{:centers [], :radius nil, :assignments {}}` if `g` is empty
+   - `nil` if `g` is disconnected (not all nodes reachable from the initial center)
+
+   Time complexity: O(k * (V + E) log V)."
+  ([g k] (k-center g k {}))
+  ([g k opts]
+   (when-not (and (integer? k) (pos? k))
+     (throw (ex-info (str "Expected positive integer k, got: " (pr-str k)) {:k k})))
+   (let [nodes (vec (keys (:nodes g)))
+         n     (count nodes)]
+     (if (zero? n)
+       {:centers [] :radius nil :assignments {}}
+       (let [cmp    (get opts :compare compare)
+             zero   (get opts :zero 0)
+             target (min k n)
+             c0     (if (contains? opts :start)
+                      (let [s (:start opts)]
+                        (when-not (model/has-node? g s)
+                          (throw (ex-info (str "Start node not in graph: " (pr-str s))
+                                          {:start s})))
+                        s)
+                      (let [[idx _] (rng/next-int (init-rng opts) n)]
+                        (nth nodes idx)))
+             d0     (dijkstra/single-source-distances g c0 opts)]
+         (when (= (count d0) n)
+           (let [init-assign (zipmap nodes (repeat c0))]
+             (loop [centers [c0]
+                    chosen  #{c0}
+                    min-d   d0
+                    assign  init-assign]
+               (if (>= (count centers) target)
+                 (let [[_ rad] (farthest-node min-d cmp)]
+                   {:centers     centers
+                    :radius      (if (some? rad) rad zero)
+                    :assignments assign})
+                 (let [[next-c _] (reduce-kv
+                                   (fn [[bu bd :as best] u d]
+                                     (if (contains? chosen u)
+                                       best
+                                       (if (or (nil? bu) (pos? (cmp d bd))) [u d] best)))
+                                   [nil nil]
+                                   min-d)
+                       dn         (dijkstra/single-source-distances g next-c opts)
+                       [min-d' assign']
+                       (reduce-kv
+                        (fn [[md asg] v d]
+                          (if (or (= v next-c) (neg? (cmp d (get md v))))
+                            [(assoc md v d) (assoc asg v next-c)]
+                            [md asg]))
+                        [min-d assign]
+                        dn)]
+                   (recur (conj centers next-c) (conj chosen next-c) min-d' assign')))))))))))
 
 ;; =============================================================================
 ;; Tree Decomposition & Treewidth Upper Bound (Delegation)

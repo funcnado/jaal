@@ -249,14 +249,14 @@ All exposed via `jaal.property`:
 | **Degree Centrality** | `degree`, `degree-total` | $O(V)$ | $O(V)$ | In-degree, out-degree, and total normalized degree |
 | **Closeness & Harmonic** | `closeness`, `harmonic` | $O(V(V + E) \log V)$ | $O(V)$ | Distance-based importance (optional Wasserman-Faust; harmonic handles disconnected graphs) |
 | **Node & Edge Betweenness** | `betweenness`, `edge-betweenness` | $O(V(V + E) \log V)$ | $O(V + E)$ | Exact Brandes algorithm (weighted & unweighted) |
-| **PageRank & HITS** | `pagerank`, `hits` | $O(k(V + E))$ | $O(V)$ | Dangling-node-aware PageRank and Kleinberg hub/authority scores |
+| **PageRank & HITS** | `pagerank`, `personalized-pagerank`, `hits` | $O(k(V + E))$ | $O(V)$ | Dangling-node-aware PageRank (with optional `:personalization` teleportation vector) and Kleinberg hub/authority scores |
 | **Spectral & Attenuated** | `eigenvector`, `katz`, `alpha` | $O(k(V + E))$ | $O(V)$ | Shifted Perron-Frobenius eigenvector, Katz, and Bonacich alpha centrality |
 
 ### Network Health (`jaal.health`)
 
 | Metric | Function | Time | Space | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Distance Geometry** | `eccentricity`, `diameter`, `radius`, `average-path-length` | $O(V(V + E) \log V)$ | $O(V)$ | Exact eccentricities, diameter, radius, and average shortest path |
+| **Distance Geometry** | `eccentricity`, `eccentricities`, `diameter`, `radius`, `center`, `periphery`, `pseudo-periphery`, `average-path-length` | $O(V(V + E) \log V)$ | $O(V)$ | Exact eccentricities, diameter, radius, center, periphery, pseudo-periphery, and average shortest path |
 | **Efficiency** | `efficiency`, `global-efficiency`, `local-efficiency`, `average-local-efficiency` | $O(V(V + E) \log V)$ | $O(V)$ | Latora-Marchiori pairwise, global, and neighborhood fault-tolerance metrics |
 | **Assortativity** | `assortativity` | $O(V + E)$ | $O(V)$ | Newman degree assortativity coefficient $r \in [-1, 1]$ |
 
@@ -279,6 +279,7 @@ All exposed via `jaal.property`:
 | **Wedge-Sampled Transitivity** | `transitivity` | $O(V + k)$ | $O(V)$ | Fast global clustering coefficient estimate via wedge sampling |
 | **2-Approx Vertex Cover** | `vertex-cover` | $O(V + E)$ | $O(V)$ | Gavril 2-approximation via maximal matching |
 | **Greedy Max Clique** | `max-clique` | $O(V + E)$ | $O(V)$ | High-degree greedy clique lower bound |
+| **2-Approx Metric $K$-Center** | `k-center` | $O(k(V + E) \log V)$ | $O(V)$ | Gonzalez farthest-first 2-approximation returning `:centers`, `:radius`, and `:assignments` |
 | **Tree Decomposition Heuristics** | `tree-decomposition`, `treewidth-upper-bound` | $O(V^2)$–$O(V^3)$ | $O(V^2)$ | Re-exported min-degree / min-fill treewidth upper bounds |
 
 ---

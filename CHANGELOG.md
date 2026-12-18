@@ -2,6 +2,13 @@
 
 All notable changes to Jaal will be documented in this file.
 
+## Unreleased
+
+### Added
+- **Personalized PageRank (`jaal.centrality`)**: Added `:personalization` teleportation-vector support to `pagerank` and a `personalized-pagerank` helper accepting `{node weight}` maps or seed collections, with zero-repack `CSRGraph` support.
+- **Graph Center, Periphery & Pseudo-Periphery (`jaal.health`)**: Added `eccentricities`, `center`, `periphery`, and `pseudo-periphery` alongside `eccentricity`, `diameter`, and `radius`.
+- **Metric $K$-Center (`jaal.approximate`)**: Added Gonzalez's 2-approximation farthest-first `k-center` returning `{:centers :radius :assignments}` with deterministic `:start` / `:seed` support.
+
 ## 0.3.0 — 2026-12-10
 
 ### Added
