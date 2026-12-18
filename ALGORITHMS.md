@@ -208,7 +208,7 @@ All exposed via `jaal.property`:
 | :--- | :--- | :--- | :--- | :--- |
 | **Structural Predicates** | `tree?`, `forest?`, `arborescence?`, `arborescence-root`, `branching?`, `complete?`, `regular?`, `minimum-degree`, `connected?`, `strongly-connected?`, `weakly-connected?` | $O(V + E)$–$O(V^2)$ | $O(V)$ | Core structural invariants for directed & undirected graphs |
 | **Chordality & Exact PEO** | `chordal?`, `perfect-elimination-ordering`, `chordal-coloring`, `chordal-max-clique`, `chordal-max-independent-set` | $O(V + E)$ | $O(V + E)$ | Linear-time MCS + PEO recognition and exact chordal coloring, max clique, and max independent set |
-| **Cyclicity & Simple Cycles** | `acyclic?`, `cyclic?`, `simple-cycles` | $O(V + E)$ / $O((V + E)(C + 1))$ | $O(V + E)$ | Directed/undirected cycle checks and iterative Johnson's algorithm for elementary directed cycles (with `:max-cycles` cap) |
+| **Cyclicity, Cycle Basis & Girth** | `acyclic?`, `cyclic?`, `simple-cycles`, `cycle-basis`, `girth` | $O(V + E)$–$O((V + E)(C + 1))$ | $O(V + E)$ | Directed/undirected cycle checks, Johnson elementary directed cycles, BFS fundamental cycle basis, and shortest-cycle girth |
 | **Bipartiteness** | `bipartite?`, `partition`, `two-coloring` | $O(V + E)$ | $O(V)$ | BFS 2-colorability test and `{:left #{...} :right #{...}}` partition |
 | **Eulerian Paths & Circuits** | `has-eulerian-circuit?`, `has-eulerian-path?`, `eulerian-circuit`, `eulerian-path` | $O(V + E)$ | $O(V + E)$ | Existence tests and iterative Hierholzer construction |
 | **Cliques (Bron-Kerbosch)** | `all-maximal-cliques`, `max-clique`, `k-cliques` | $O(3^{V/3})$ | $O(V)$ | Bron-Kerbosch with Tomita pivoting for maximal, maximum, and $k$-cliques |

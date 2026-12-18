@@ -1,10 +1,14 @@
 (ns jaal.property.cyclicity
-  "Cycle detection, acyclicity checks, and elementary simple cycle enumeration:
+  "Cycle detection, acyclicity checks, cycle bases, girth, and elementary
+   simple cycle enumeration:
 
    - Directed cycle check: Kahn's topological sort
    - Undirected cycle check: iterative parent-tracking DFS
-   - Directed elementary cycles: iterative Johnson's algorithm (`simple-cycles`)"
+   - Directed elementary cycles: iterative Johnson's algorithm (`simple-cycles`)
+   - Undirected fundamental cycle basis: BFS spanning-forest chords (`cycle-basis`)
+   - Shortest cycle length: pruned per-vertex BFS (`girth`)"
   (:require [jaal.csr :as csr]
+            [jaal.internal.queue :as q]
             [jaal.model :as model]
             [jaal.traversal.sort :as tsort]))
 
@@ -269,3 +273,192 @@
                        cycles'  (johnson-circuit-from nodes comp-adj min-v max-cycles cycles)]
                    (recur (inc min-v) cycles'))
                  cycles)))))))))
+
+;; =============================================================================
+;; Fundamental Cycle Basis (Undirected BFS Spanning Forest)
+;; =============================================================================
+
+(defn- tree-cycle-for-chord
+  "Reconstructs the fundamental simple cycle formed by adding non-tree edge
+   `(u, v)` to the BFS spanning tree described by `parent` and `depth`."
+  [parent depth u v]
+  (loop [a     u
+         b     v
+         da    (long (get depth u))
+         db    (long (get depth v))
+         left  []
+         right []]
+    (cond
+      (= a b)
+      (into (conj left a) (rseq right))
+
+      (> da db)
+      (recur (get parent a) b (dec da) db (conj left a) right)
+
+      (> db da)
+      (recur a (get parent b) da (dec db) left (conj right b))
+
+      :else
+      (recur (get parent a) (get parent b) (dec da) (dec db)
+             (conj left a) (conj right b)))))
+
+(defn cycle-basis
+  "Computes a fundamental cycle basis of undirected graph `g` using a BFS
+   spanning forest (Paton / Stack-BFS).
+
+   Returns a vector of simple cycles `[[v0 v1 ... vk] ...]` (distinct vertex IDs
+   in cycle order; self-loops appear as `[v0]`). For a loopless undirected graph
+   with `V` vertices, `E` edges, and `C` connected components, the basis contains
+   exactly `E - V + C` cycles.
+
+   Throws `ex-info` if `g` is directed.
+   Time complexity: O(V * (E - V + C) + V + E)."
+  [g]
+  (when-not (model/undirected? g)
+    (throw (ex-info "cycle-basis expects an undirected graph" {:kind (:kind g)})))
+  (let [out-edges (:out-edges g)
+        nodes     (keys (:nodes g))]
+    (loop [rem    nodes
+           parent {}
+           depth  {}
+           used   #{}
+           basis  []]
+      (if-let [root (first rem)]
+        (if (contains? parent root)
+          (recur (rest rem) parent depth used basis)
+          (let [[p' d' u' b']
+                (loop [queue (q/enqueue q/empty-queue root)
+                       p     (assoc parent root nil)
+                       d     (assoc depth root 0)
+                       u-set used
+                       bs    basis]
+                  (if (q/empty? queue)
+                    [p d u-set bs]
+                    (let [u   (q/peek queue)
+                          q1  (q/pop queue)
+                          du  (long (get d u))
+                          [q2 p2 d2 u2 bs2]
+                          (reduce
+                           (fn [[qq pp dd uu bbs] v]
+                             (cond
+                               (= v u)
+                               (if (contains? uu #{u})
+                                 [qq pp dd uu bbs]
+                                 [qq pp dd (conj uu #{u}) (conj bbs [u])])
+
+                               (not (contains? pp v))
+                               [(q/enqueue qq v)
+                                (assoc pp v u)
+                                (assoc dd v (inc du))
+                                (conj uu #{u v})
+                                bbs]
+
+                               (not (contains? uu #{u v}))
+                               [qq pp dd (conj uu #{u v})
+                                (conj bbs (tree-cycle-for-chord pp dd u v))]
+
+                               :else
+                               [qq pp dd uu bbs]))
+                           [q1 p d u-set bs]
+                           (keys (get out-edges u)))]
+                      (recur q2 p2 d2 u2 bs2))))]
+            (recur (rest rem) p' d' u' b')))
+        basis))))
+
+;; =============================================================================
+;; Girth (Shortest Cycle Length)
+;; =============================================================================
+
+(defn- undirected-girth
+  [g]
+  (let [out-edges (:out-edges g)
+        nodes     (keys (:nodes g))]
+    (if (some (fn [u] (contains? (get out-edges u) u)) nodes)
+      1
+      (let [res (reduce
+                 (fn [best start]
+                   (if (and (some? best) (<= best 3))
+                     (reduced best)
+                     (loop [queue  (q/enqueue q/empty-queue start)
+                            dist   {start 0}
+                            parent {start nil}
+                            b      best]
+                       (if (q/empty? queue)
+                         b
+                         (let [u  (q/peek queue)
+                               q1 (q/pop queue)
+                               du (long (get dist u))]
+                           (if (and (some? b) (>= (* 2 du) b))
+                             b
+                             (let [[q2 d2 p2 b2]
+                                   (reduce
+                                    (fn [[qq dd pp bb] v]
+                                      (cond
+                                        (not (contains? dd v))
+                                        [(q/enqueue qq v)
+                                         (assoc dd v (inc du))
+                                         (assoc pp v u)
+                                         bb]
+
+                                        (not= v (get pp u))
+                                        (let [cand (+ du (long (get dd v)) 1)]
+                                          [qq dd pp (if (or (nil? bb) (< cand bb)) cand bb)])
+
+                                        :else
+                                        [qq dd pp bb]))
+                                    [q1 dist parent b]
+                                    (keys (get out-edges u)))]
+                               (recur q2 d2 p2 b2))))))))
+                 nil
+                 nodes)]
+        res))))
+
+(defn- directed-girth
+  [g]
+  (let [out-edges (:out-edges g)
+        nodes     (keys (:nodes g))]
+    (if (some (fn [u] (contains? (get out-edges u) u)) nodes)
+      1
+      (reduce
+       (fn [best start]
+         (if (and (some? best) (<= best 2))
+           (reduced best)
+           (loop [queue (q/enqueue q/empty-queue start)
+                  dist  {start 0}]
+             (if (q/empty? queue)
+               best
+               (let [u  (q/peek queue)
+                     q1 (q/pop queue)
+                     du (long (get dist u))]
+                 (if (and (some? best) (>= (inc du) best))
+                   best
+                   (let [[found q2 d2]
+                         (reduce
+                          (fn [[_ qq dd] v]
+                            (cond
+                              (= v start)
+                              (reduced [(inc du) qq dd])
+
+                              (not (contains? dd v))
+                              [nil (q/enqueue qq v) (assoc dd v (inc du))]
+
+                              :else
+                              [nil qq dd]))
+                          [nil q1 dist]
+                          (keys (get out-edges u)))]
+                     (if (some? found)
+                       (if (or (nil? best) (< found best)) found best)
+                       (recur q2 d2)))))))))
+       nil
+       nodes))))
+
+(defn girth
+  "Computes the girth of `g` — the length (number of edges) of the shortest
+   cycle in `g`, or `nil` if `g` is acyclic. Works for both undirected and
+   directed graphs (a self-loop has girth `1`).
+
+   Time complexity: O(V * (V + E)) worst case (pruned early via current best)."
+  [g]
+  (if (model/directed? g)
+    (directed-girth g)
+    (undirected-girth g)))

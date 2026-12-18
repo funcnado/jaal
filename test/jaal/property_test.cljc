@@ -92,7 +92,44 @@
                             (prop/simple-cycles (jaal/undirected))))
       (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                             #":max-cycles"
-                            (prop/simple-cycles dk4 {:max-cycles -1}))))))
+                            (prop/simple-cycles dk4 {:max-cycles -1})))))
+
+  (testing "fundamental cycle-basis and girth"
+    (let [tree     (jaal/from-edges :undirected [[1 2] [2 3] [2 4]])
+          c5       (cycle-graph 5)
+          k4       (complete-graph 4)
+          petersen (jaal/from-edges :undirected
+                                    [[0 1] [1 2] [2 3] [3 4] [4 0]
+                                     [5 7] [7 9] [9 6] [6 8] [8 5]
+                                     [0 5] [1 6] [2 7] [3 8] [4 9]])
+          disc-lp  (jaal/from-edges :undirected [[0 1] [1 2] [2 0] [3 4] [4 5] [5 3] [6 6]])
+          dag      (jaal/from-edges :directed [[0 1] [1 2] [0 2]])
+          d2       (jaal/from-edges :directed [[0 1] [1 0] [1 2] [2 0]])
+          d3       (jaal/from-edges :directed [[0 1] [1 2] [2 0] [0 3] [3 4] [4 5] [5 0]])
+          dloop    (jaal/from-edges :directed [[0 1] [1 1]])]
+      ;; cycle-basis
+      (is (= [] (prop/cycle-basis (jaal/undirected))))
+      (is (= [] (prop/cycle-basis tree)))
+      (is (= 1 (count (prop/cycle-basis c5))))
+      (is (= 5 (count (first (prop/cycle-basis c5)))))
+      (is (= 3 (count (prop/cycle-basis k4))))
+      (is (= 6 (count (prop/cycle-basis petersen))))
+      (is (= 3 (count (prop/cycle-basis disc-lp))))
+      (is (some #(= [6] %) (prop/cycle-basis disc-lp)))
+      (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                            #"undirected"
+                            (prop/cycle-basis dag)))
+      ;; girth (undirected & directed)
+      (is (nil? (prop/girth (jaal/undirected))))
+      (is (nil? (prop/girth tree)))
+      (is (nil? (prop/girth dag)))
+      (is (= 1 (prop/girth disc-lp)))
+      (is (= 1 (prop/girth dloop)))
+      (is (= 2 (prop/girth d2)))
+      (is (= 3 (prop/girth k4)))
+      (is (= 3 (prop/girth d3)))
+      (is (= 5 (prop/girth c5)))
+      (is (= 5 (prop/girth petersen))))))
 
 ;; =============================================================================
 ;; Eulerian

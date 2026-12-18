@@ -118,6 +118,18 @@
    Time complexity: O((V + E)(C + 1))."
   cyclicity/simple-cycles)
 
+(def ^{:arglists '([g])} cycle-basis
+  "Computes a fundamental cycle basis of undirected graph `g` using a BFS
+   spanning forest, returning a vector of simple cycles `[v0 v1 ... vk]`.
+   For a loopless undirected graph, contains exactly `E - V + C` cycles."
+  cyclicity/cycle-basis)
+
+(def ^{:arglists '([g])} girth
+  "Computes the girth of `g` — the edge-length of the shortest cycle in `g`
+   (1 for self-loops), or `nil` if `g` is acyclic. Supports both undirected and
+   directed graphs."
+  cyclicity/girth)
+
 ;; Bipartite
 (def ^{:arglists '([g])} bipartite?
   "Returns `true` if `g` is bipartite (2-colorable, no odd cycles or self-loops).

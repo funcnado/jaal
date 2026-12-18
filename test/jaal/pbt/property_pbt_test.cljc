@@ -160,12 +160,33 @@
                                   [gr cap])]
     (let [cs     (prop/simple-cycles gr)
           cs-cap (prop/simple-cycles gr {:max-cycles cap})
-          canon  (mapv canonical-cycle cs)]
+          canon  (mapv canonical-cycle cs)
+          g-len  (prop/girth gr)]
       (and (= (empty? cs) (prop/acyclic? gr))
            (every? #(valid-directed-simple-cycle? gr %) cs)
            (= (count canon) (count (set canon)))
            (= (count cs-cap) (min cap (count cs)))
-           (every? #(valid-directed-simple-cycle? gr %) cs-cap)))))
+           (every? #(valid-directed-simple-cycle? gr %) cs-cap)
+           (= g-len (when (seq cs) (reduce min (map count cs))))))))
+
+(defspec cycle-basis-rank-and-undirected-girth-laws 80
+  (prop-check/for-all [gr (gen-loopless-undirected 10 22)]
+    (let [basis (prop/cycle-basis gr)
+          v     (jaal/order gr)
+          e     (jaal/edge-count gr)
+          c     (count (conn/connected-components gr))
+          g-len (prop/girth gr)]
+      (and (= (count basis) (+ (- e v) c))
+           (every? (fn [cyc]
+                     (and (>= (count cyc) 3)
+                          (valid-directed-simple-cycle? gr cyc)))
+                   basis)
+           (if (prop/acyclic? gr)
+             (and (empty? basis) (nil? g-len))
+             (and (seq basis)
+                  (some? g-len)
+                  (>= g-len 3)
+                  (<= g-len (reduce min (map count basis)))))))))
 
 ;; =============================================================================
 ;; Eulerian Properties
