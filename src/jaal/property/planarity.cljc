@@ -739,6 +739,12 @@
             (recur (inc u) (assoc! acc (nth nodes u) nbrs)))
           (persistent! acc))))))
 
+(defn- ->graph
+  "`CSRGraph` inputs are converted to a persistent `Graph` (the Left-Right
+   implementation packs `:nodes` / `:out-edges` directly)."
+  [g]
+  (if (csr/csr? g) (csr/to-graph g) g))
+
 ;; =============================================================================
 ;; Public API: planar?, planar-embedding, embedding-faces, kuratowski-witness
 ;; =============================================================================
@@ -752,16 +758,17 @@
    of the returned embedding satisfies Euler's formula `V - E + F = 2`.
 
    Time complexity: O(V). Space complexity: O(V)."
-  [g]
-  (when (model/undirected? g)
-    (let [n (count (:nodes g))]
-      (if (zero? n)
-        {}
-        (when-let [packed (pack-undirected g)]
-          (if (zero? (int (:m packed)))
-            (zipmap (:nodes packed) (repeat []))
-            (when-let [st2 (lr-phase2! (lr-phase1! packed))]
-              (lr-phase3 st2))))))))
+  [g0]
+  (let [g (->graph g0)]
+    (when (model/undirected? g)
+      (let [n (count (:nodes g))]
+        (if (zero? n)
+          {}
+          (when-let [packed (pack-undirected g)]
+            (if (zero? (int (:m packed)))
+              (zipmap (:nodes packed) (repeat []))
+              (when-let [st2 (lr-phase2! (lr-phase1! packed))]
+                (lr-phase3 st2)))))))))
 
 (defn planar?
   "Returns `true` if `g` is an undirected planar graph (exact test via Brandes'
@@ -769,17 +776,18 @@
    graphs.
 
    Time complexity: O(V). Space complexity: O(V)."
-  [g]
-  (if-not (model/undirected? g)
-    false
-    (let [n (count (:nodes g))]
-      (if (<= n 4)
-        true
-        (if-let [packed (pack-undirected g)]
-          (if (zero? (int (:m packed)))
-            true
-            (some? (lr-phase2! (lr-phase1! packed))))
-          false)))))
+  [g0]
+  (let [g (->graph g0)]
+    (if-not (model/undirected? g)
+      false
+      (let [n (count (:nodes g))]
+        (if (<= n 4)
+          true
+          (if-let [packed (pack-undirected g)]
+            (if (zero? (int (:m packed)))
+              true
+              (some? (lr-phase2! (lr-phase1! packed))))
+            false))))))
 
 (defn embedding-faces
   "Traces all faces of a combinatorial planar embedding `{u [nbr1 nbr2 ...]}`
@@ -901,11 +909,12 @@
    `{:type :k5|:k33, :nodes [...], :edges [[u v] ...], :subgraph <Graph>}`.
 
    Time complexity: O(E * V)."
-  [g]
-  (when (and (model/undirected? g) (not (planar? g)))
-    (let [minimal (reduce-to-minimal-nonplanar g)
-          ktype   (identify-kuratowski-type minimal)]
-      {:type     ktype
-       :nodes    (vec (keys (:nodes minimal)))
-       :edges    (unique-undirected-edges minimal)
-       :subgraph minimal})))
+  [g0]
+  (let [g (->graph g0)]
+    (when (and (model/undirected? g) (not (planar? g)))
+      (let [minimal (reduce-to-minimal-nonplanar g)
+            ktype   (identify-kuratowski-type minimal)]
+        {:type     ktype
+         :nodes    (vec (keys (:nodes minimal)))
+         :edges    (unique-undirected-edges minimal)
+         :subgraph minimal}))))
