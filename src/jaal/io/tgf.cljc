@@ -34,6 +34,7 @@
    - `:edge-label` — `(fn [u v data])` returning optional label string (default `(when (some? data) (str data))`)"
   ([g] (serialize g {}))
   ([g opts]
+   (model/ensure-graph! g "io.tgf/serialize")
    (let [node-lbl  (get opts :node-label (fn [_ data] (when (some? data) (str data))))
          edge-lbl  (get opts :edge-label (fn [_ _ data] (when (some? data) (str data))))
          node-rows (for [[u data] (:nodes g)]
