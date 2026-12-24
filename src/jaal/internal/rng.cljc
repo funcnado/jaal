@@ -75,3 +75,11 @@
                  (-> arr (assoc! i vj) (assoc! j vi))
                  st'))
         [(persistent! arr) st]))))
+
+(defn from-opts
+  "Creates a PRNG state from `(:seed opts)`, falling back to a random seed
+   when no seed is supplied."
+  [opts]
+  (create (if (some? (:seed opts))
+            (:seed opts)
+            (rand-int 2147483647))))
