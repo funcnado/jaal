@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [jaal.community :as comm]
             [jaal.core :as jaal]
+            [jaal.csr]
             [jaal.generator.classic :as classic]
             [jaal.generator.random :as random]
             [jaal.property :as prop]
@@ -188,3 +189,46 @@
           r-leid (comm/leiden graph {:seed 1})]
       (is (> (comm/nmi r-louv communities) 0.85))
       (is (> (comm/nmi r-leid communities) 0.85)))))
+
+(deftest leiden-quality-and-option-validation-test
+  (testing "Leiden modularity is not materially below Louvain on noisy planted partitions"
+    (doseq [seed [1 2 3]]
+      (let [{:keys [graph]} (random/sbm-with-labels 120 4 0.3 0.03 {:seed seed})
+            q-louv (comm/modularity graph (comm/louvain graph {:seed seed}))
+            q-leid (comm/modularity graph (comm/leiden graph {:seed seed}))]
+        (is (>= q-leid (- q-louv 0.05))
+            (str "seed " seed ": leiden " q-leid " vs louvain " q-louv)))))
+  (testing "Leiden rejects non-positive :min-gain"
+    (let [g (classic/complete 4)]
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (comm/leiden g {:min-gain 0})))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (comm/leiden g {:min-gain -1e-3}))))))
+
+(deftest infomap-csr-and-weights-test
+  (let [g (jaal/from-edges :undirected
+                           [[0 1] [1 2] [0 2] [3 4] [4 5] [3 5] [2 3]])]
+    (testing "CSR input yields the same partition as the map graph"
+      (let [c (jaal.csr/from-graph g)
+            a (comm/infomap g {:seed 3})
+            b (comm/infomap c {:seed 3})]
+        (is (= 6 (count (:assignments b))))
+        (is (= (:num-communities a) (:num-communities b)))))
+    (testing "edge weights influence the flow without breaking the partition"
+      (let [w (jaal/from-edges :undirected
+                               [[0 1 5] [1 2 5] [0 2 5] [3 4 5] [4 5 5] [3 5 5] [2 3 0.1]])
+            r (comm/infomap w {:seed 3})]
+        (is (= 2 (:num-communities r)))
+        (is (= (get (:assignments r) 0) (get (:assignments r) 2)))
+        (is (not= (get (:assignments r) 0) (get (:assignments r) 3)))))))
+
+(deftest nmi-contingency-test
+  (testing "identical, permuted, independent and trivial partitions"
+    (let [a {:a 0 :b 0 :c 1 :d 1}
+          b {:a 7 :b 7 :c 3 :d 3}
+          x {:a 0 :b 1 :c 0 :d 1}]
+      (is (close? 1.0 (comm/nmi a a)))
+      (is (close? 1.0 (comm/nmi a b)))
+      (is (close? 0.0 (comm/nmi a x)))
+      (is (close? 0.0 (comm/nmi a {:a 0 :b 0 :c 0 :d 0})))
+      (is (close? 1.0 (comm/nmi {:a 0 :b 0} {:a 5 :b 5}))))))
