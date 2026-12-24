@@ -133,7 +133,8 @@
    (when-not (ifn? compare-fn)
      (throw (ex-info "compare-fn must be a 2-arity comparator function"
                      {:compare-fn compare-fn})))
-   (let [out-edges   (:out-edges g)
+   (let [g           (if (csr/csr? g) (csr/to-graph g) g)
+         out-edges   (:out-edges g)
          node-map    (:nodes g)
          total-count (model/order g)
          in-degrees  (initial-in-degrees g)
