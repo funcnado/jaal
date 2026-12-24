@@ -243,9 +243,12 @@
                    (jaal/add-edge :a :b {:capacity 3 :cost -2})
                    (jaal/add-edge :b :a {:capacity 2 :cost 1}))]
       (is (= :negative-cycle (flow/successive-shortest-path g)))
+      (is (= :negative-cycle (flow/successive-shortest-path circ)))
       ;; Zero-demand negative-cost circulation: send 2 around a->b->a for total cost -2
       (is (= {:cost -2 :flows {[:a :b] 2 [:b :a] 2}}
-             (flow/network-simplex circ)))))
+             (flow/network-simplex circ)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (flow/karger-stein (jaal/from-edges :undirected [[0 1 1]]) {:trials 0})))))
 
   (testing "undirected graph throws"
     (doseq [f [flow/successive-shortest-path flow/network-simplex]]
@@ -294,3 +297,21 @@
       (is (thrown-with-msg? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                             #"Unknown max-flow algorithm"
                             (flow/max-flow g :s :t {:algorithm :bogus}))))))
+
+(deftest dinic-deep-chain-and-generic-algebra-test
+  (testing "very long chain does not overflow the stack (array Dinic, map and CSR graphs)"
+    (let [n     100000
+          edges (mapv (fn [i] [i (inc i) 5]) (range n))
+          g     (jaal/from-edges :directed edges)]
+      (is (= 5 (:max-flow (flow/dinic g 0 n))))))
+  (testing "generic (custom algebra) Dinic agrees with the numeric fast path"
+    (let [g (jaal/from-edges :directed
+                             [[:s :v1 16] [:s :v2 13]
+                              [:v1 :v2 10] [:v2 :v1 4]
+                              [:v1 :v3 12] [:v3 :v2 9]
+                              [:v2 :v4 14] [:v4 :v3 7]
+                              [:v3 :t 20] [:v4 :t 4]])
+          add' (fn [a b] (+ a b))]
+      (is (= 23 (:max-flow (flow/dinic g :s :t {:add add'}))))
+      (is (= (:max-flow (flow/dinic g :s :t))
+             (:max-flow (flow/dinic g :s :t {:add add'})))))))
