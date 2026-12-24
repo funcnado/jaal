@@ -8,9 +8,7 @@
 
 (defn- init-rng
   [opts]
-  (rng/create (if (some? (:seed opts))
-                (:seed opts)
-                (rand-int 2147483647))))
+  (rng/from-opts opts))
 
 (defn- csr-sym-loopless-arrays
   "Returns `[n off tgt wts]` with symmetric loopless weighted adjacency.
@@ -207,11 +205,14 @@
                                                      (recur (inc ti) (inc bc)))
                                                    (recur (inc ti) bc)))
                                                bc))
-                                    [pick s'] (if (= b-cnt 1)
-                                                [(aget bests 0) s]
-                                                (let [[bi s2] (rng/next-int s b-cnt)]
-                                                  [(aget bests (int bi)) s2]))
-                                    cur    (aget lbls u)]
+                                    cur     (aget lbls u)
+                                    ;; Keep the current label when it is among the best (standard LPA stopping rule)
+                                    cur-ok? (and (= (aget mark cur) stm) (>= (aget scores cur) thresh))
+                                    [pick s'] (cond
+                                               cur-ok?      [cur s]
+                                               (= b-cnt 1)  [(aget bests 0) s]
+                                               :else        (let [[bi s2] (rng/next-int s b-cnt)]
+                                                              [(aget bests (int bi)) s2]))]
                                 (aset lbls u (int pick))
                                 (recur (inc idx) (or ch? (not= cur pick)) s' (inc stm)))))))
                       [ch? s stm]))]
@@ -279,10 +280,11 @@
                                                            nbrs)
                                          max-sc (reduce max (vals scores))
                                          bests  (vec (keep (fn [[l v]] (when (>= v (- max-sc 1e-12)) l)) scores))
-                                         [pick s'] (if (= 1 (count bests))
-                                                     [(first bests) s]
-                                                     (rng/rand-nth s bests))
-                                         cur    (get lm u)]
+                                         cur    (get lm u)
+                                         [pick s'] (cond
+                                                    (some #(= cur %) bests) [cur s]
+                                                    (= 1 (count bests))     [(first bests) s]
+                                                    :else                   (rng/rand-nth s bests))]
                                      [(assoc lm u pick) (or ch? (not= cur pick)) s']))))
                              [lbls false st1]
                              order)]
