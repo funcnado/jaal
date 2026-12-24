@@ -26,7 +26,8 @@
   (if (csr/csr? g)
     (if (= direction :descendants)
       #(csr/successor-ids g %)
-      #(csr/predecessor-ids g %))
+      (let [bi (csr/ensure-bidirectional g)]
+        #(csr/predecessor-ids bi %)))
     (let [adj (if (= direction :descendants) (:out-edges g) (:in-edges g))]
       #(keys (get adj %)))))
 
