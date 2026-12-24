@@ -111,18 +111,19 @@
                demands)))
 
 (defn- init-potentials-bf
-  "Computes initial vertex potentials via Bellman-Ford from `::src` when
-   negative-cost arcs exist. Returns `{node pi}`, or `:negative-cycle`."
+  "Computes initial vertex potentials via Bellman-Ford (initialized to 0 at all
+   vertices, as in Johnson's algorithm) when negative-cost arcs exist.
+   Returns `{node pi}`, or `:negative-cycle`."
   [arcs nodes]
   (let [n (count nodes)]
     (loop [i  0
-           pi {::src 0}]
+           pi (zipmap nodes (repeat 0))]
       (let [[pi' changed?]
             (reduce (fn [[p ch?] {:keys [from to rem cost]}]
-                      (if (and (pos? rem) (contains? p from))
-                        (let [cand (+ (get p from) cost)
-                              cur  (get p to)]
-                          (if (or (nil? cur) (< cand cur))
+                      (if (pos? rem)
+                        (let [cand (+ (get p from 0) cost)
+                              cur  (get p to 0)]
+                          (if (< cand cur)
                             [(assoc p to cand) true]
                             [p ch?]))
                         [p ch?]))
@@ -182,7 +183,7 @@
    (ensure-directed! g "successive-shortest-path")
    (let [{:keys [demands balance supply arcs]} (extract-problem g demand-fn capacity-fn cost-fn)]
      (when (zero? balance)
-       (if (zero? supply)
+       (if (and (zero? supply) (not-any? #(neg? (:cost %)) arcs))
          {:cost 0 :flows {}}
          (let [[net-arcs adj] (build-ssp-network demands arcs)
                has-neg?       (boolean (some #(neg? (:cost %)) arcs))
