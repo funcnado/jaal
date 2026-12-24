@@ -11,6 +11,7 @@
    - `:absent` — value placed where no edge exists (default `0`)"
   ([g] (to-matrix g {}))
   ([g opts]
+   (model/ensure-graph! g "io.matrix/to-matrix")
    (let [nodes  (vec (get opts :nodes (keys (:nodes g))))
          absent (get opts :absent 0)
          out    (:out-edges g)
