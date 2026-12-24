@@ -465,6 +465,9 @@
          _          (when-not (contains? #{:all :two-hop} candidates)
                       (throw (ex-info (str "Expected :candidates :all or :two-hop, got: " (pr-str candidates))
                                       {:candidates candidates})))
+         _          (when (and (some? top-k) (not (and (integer? top-k) (>= top-k 0))))
+                      (throw (ex-info (str "Expected non-negative integer :top-k, got: " (pr-str top-k))
+                                      {:top-k top-k})))
          scored     (if-let [pairs (:pairs opts)]
                       (let [raw (score-pairs g metric pairs)]
                         (if (some? min-score)
