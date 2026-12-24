@@ -1,6 +1,7 @@
 (ns jaal.property-test
   (:require [clojure.test :refer [deftest is testing]]
             [jaal.core :as jaal]
+            [jaal.csr :as csr]
             [jaal.property :as prop]))
 
 (defn- complete-graph
@@ -432,7 +433,20 @@
     (testing "directed graph returns false / nil"
       (is (not (prop/planar? (jaal/directed))))
       (is (nil? (prop/planar-embedding (jaal/directed))))
-      (is (nil? (prop/kuratowski-witness (jaal/directed)))))))
+      (is (nil? (prop/kuratowski-witness (jaal/directed)))))
+
+    (testing "CSRGraph inputs (dense and non-dense)"
+      (let [c-k4 (csr/from-graph (complete-graph 4))
+            c-k5 (csr/from-graph (complete-graph 5))
+            c-kw (csr/from-edges :undirected [[:a :b] [:b :c] [:c :a]])]
+        (is (prop/planar? c-k4))
+        (is (= 4 (count (prop/planar-embedding c-k4))))
+        (is (nil? (prop/kuratowski-witness c-k4)))
+        (is (not (prop/planar? c-k5)))
+        (is (nil? (prop/planar-embedding c-k5)))
+        (is (= :k5 (:type (prop/kuratowski-witness c-k5))))
+        (is (prop/planar? c-kw))
+        (is (= 3 (count (prop/planar-embedding c-kw))))))))
 
 ;; =============================================================================
 ;; Weisfeiler-Lehman Structural Hashing
