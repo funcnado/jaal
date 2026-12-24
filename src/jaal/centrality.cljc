@@ -158,7 +158,8 @@
    Time complexity: O(V * (V + E) log V)."
   ([g] (betweenness g {}))
   ([g opts]
-   (let [nodes  (keys (:nodes g))
+   (let [g      (if (csr/csr? g) (csr/to-graph g) g)
+         nodes  (keys (:nodes g))
          n      (count nodes)
          undir? (model/undirected? g)
          norm?  (boolean (get opts :normalized? false))
@@ -193,7 +194,8 @@
    `opts`: `:normalized?` (default `false`), `:zero`, `:add`, `:compare`."
   ([g] (edge-betweenness g {}))
   ([g opts]
-   (let [nodes  (keys (:nodes g))
+   (let [g      (if (csr/csr? g) (csr/to-graph g) g)
+         nodes  (keys (:nodes g))
          n      (count nodes)
          dir?   (model/directed? g)
          norm?  (boolean (get opts :normalized? false))
