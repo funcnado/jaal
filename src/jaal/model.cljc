@@ -6,6 +6,25 @@
 
 (defrecord Graph [kind nodes out-edges in-edges])
 
+(defn graph?
+  "Returns true if `x` is a persistent `jaal.model.Graph`."
+  [x]
+  (instance? Graph x))
+
+(defn ensure-graph!
+  "Validates that `g` is a `jaal.model.Graph`, throwing `ex-info` otherwise
+   (e.g., when a `jaal.csr.CSRGraph`, `DAG`, or `MultiGraph` is passed to a
+   `Graph`-only operation). Returns `g`."
+  ([g]
+   (ensure-graph! g nil))
+  ([g fn-name]
+   (if (instance? Graph g)
+     g
+     (throw (ex-info (str (when fn-name (str fn-name ": "))
+                          "Expected a jaal.model.Graph, got " (pr-str (type g))
+                          " (convert CSRGraph with jaal.csr/to-graph, DAG with jaal.dag/to-graph, or MultiGraph with jaal.multi/to-graph)")
+                     {:value g :fn fn-name})))))
+
 (defn new-graph
   "Creates an empty graph of `kind` (`:directed` or `:undirected`)."
   [kind]
@@ -25,11 +44,13 @@
 (defn directed?
   "Returns true if `g` is a directed graph."
   [g]
+  (ensure-graph! g "directed?")
   (= :directed (:kind g)))
 
 (defn undirected?
   "Returns true if `g` is an undirected graph."
   [g]
+  (ensure-graph! g "undirected?")
   (= :undirected (:kind g)))
 
 (defn add-node
@@ -38,6 +59,7 @@
   ([g id]
    (add-node g id nil))
   ([g id data]
+   (ensure-graph! g "add-node")
    (assoc-in g [:nodes id] data)))
 
 (defn- ensure-node
@@ -140,6 +162,7 @@
 (defn remove-node
   "Removes node `id` and all incident edges from `g`."
   [g id]
+  (ensure-graph! g "remove-node")
   (let [out-nbrs (keys (get (:out-edges g) id))
         in-nbrs  (keys (get (:in-edges g) id))
         out'     (-> (reduce #(dissoc-nested %1 %2 id) (:out-edges g) in-nbrs)
@@ -154,40 +177,49 @@
 (defn has-node?
   "Returns true if node `id` is present in `g`."
   [g id]
+  (ensure-graph! g "has-node?")
   (contains? (:nodes g) id))
 
 (defn has-edge?
   "Returns true if an edge from `src` to `dst` exists in `g`."
   [g src dst]
+  (ensure-graph! g "has-edge?")
   (contains? (get (:out-edges g) src) dst))
 
 (defn node-data
   "Returns the data associated with node `id`, or `not-found` (default nil)."
   ([g id]
+   (ensure-graph! g "node-data")
    (get (:nodes g) id))
   ([g id not-found]
+   (ensure-graph! g "node-data")
    (get (:nodes g) id not-found)))
 
 (defn edge-data
   "Returns the weight/data associated with edge `src -> dst`, or `not-found` (default nil)."
   ([g src dst]
+   (ensure-graph! g "edge-data")
    (get-in (:out-edges g) [src dst]))
   ([g src dst not-found]
+   (ensure-graph! g "edge-data")
    (get-in (:out-edges g) [src dst] not-found)))
 
 (defn nodes
   "Returns a sequence of all node IDs in `g` (including isolated nodes)."
   [g]
+  (ensure-graph! g "nodes")
   (or (keys (:nodes g)) ()))
 
 (defn out-edges
   "Returns a map of `{dst weight}` for outgoing edges from `id`."
   [g id]
+  (ensure-graph! g "out-edges")
   (get (:out-edges g) id {}))
 
 (defn in-edges
   "Returns a map of `{src weight}` for incoming edges into `id`."
   [g id]
+  (ensure-graph! g "in-edges")
   (get (:in-edges g) id {}))
 
 (defn successors
@@ -228,16 +260,19 @@
 (defn out-degree
   "Returns the number of outgoing edges from `id`."
   [g id]
+  (ensure-graph! g "out-degree")
   (count (get (:out-edges g) id)))
 
 (defn in-degree
   "Returns the number of incoming edges into `id`."
   [g id]
+  (ensure-graph! g "in-degree")
   (count (get (:in-edges g) id)))
 
 (defn order
   "Returns the number of nodes (order) in `g`."
   [g]
+  (ensure-graph! g "order")
   (count (:nodes g)))
 
 (defn node-count
