@@ -454,3 +454,47 @@
         (is (= 0 (:num-communities (comm/leiden empty-c {:seed 1}))))
         (is (= 3 (:num-communities (comm/louvain iso-c {:seed 1}))))
         (is (= 3 (:num-communities (comm/leiden iso-c {:seed 1}))))))))
+
+(deftest csr-validation-and-hot-path-regressions-test
+  (testing "dense from-edges rejects non-integer and out-of-range endpoints"
+    (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                 (csr/from-edges :directed 3 [[0 1.7]])))
+    (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                 (csr/from-edges :directed 3 [[0 4294967297]])))
+    (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                 (csr/from-edges :directed 3 [[0 "a"]]))))
+  (testing "from-graph :auto weights rejects mixed numeric and non-numeric data"
+    (let [g (-> (jaal/directed)
+                (jaal/add-edge :a :b 3)
+                (jaal/add-edge :b :c {:w 1}))]
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (csr/from-graph g)))
+      (is (not (csr/weighted? (csr/from-graph g {:weighted? false}))))))
+  (testing "ancestor reachability works on non-bidirectional CSR"
+    (let [c  (csr/from-edges :directed 4 [[0 1] [1 2] [2 3]] {:bidirectional? false})
+          cb (csr/from-edges :directed 4 [[0 1] [1 2] [2 3]])
+          f  conn/reachability-counts]
+      (is (= (f cb :ancestors) (f c :ancestors)))))
+  (testing "betweenness, edge-betweenness, widest-path, and lexicographical-topological-sort support CSR"
+    (let [gu (jaal/from-edges :undirected [[0 1 2] [1 2 5] [0 2 1]])
+          cu (csr/from-graph gu)
+          gd (jaal/from-edges :directed [[0 2 4] [0 1 10] [1 2 6]])
+          cd (csr/from-graph gd)]
+      (is (= (cent/betweenness gu) (cent/betweenness cu)))
+      (is (= (cent/edge-betweenness gu) (cent/edge-betweenness cu)))
+      (is (= (pf/widest-path gd 0 2)
+             (update (pf/widest-path cd 0 2) :weight long)))
+      (is (= (trav/lexicographical-topological-sort gd)
+             (trav/lexicographical-topological-sort cd)))))
+  (testing "Graph-only jaal.model operations fail fast on CSRGraph"
+    (let [c (csr/from-edges :undirected 3 [[0 1] [1 2]])]
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (jaal/directed? c)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (jaal/undirected? c)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (jaal/order c)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (jaal/nodes c)))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (jaal/has-node? c 0))))))
