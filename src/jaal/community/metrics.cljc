@@ -284,20 +284,18 @@
             den (+ h1 h2)]
         (if (<= den 1e-12)
           1.0
-          (let [nf (double n)
-                mi (reduce (fn [acc s1]
-                             (let [n1 (double (count s1))]
-                               (reduce (fn [a s2]
-                                         (let [ov (double (count (filter s2 s1)))]
-                                           (if (pos? ov)
-                                             (+ a (* (/ ov nf)
-                                                     (math/log (/ (* ov nf) (* n1 (double (count s2)))))))
-                                             a)))
-                                       acc
-                                       (vals g2))))
-                           0.0
-                           (vals g1))]
-            (/ (* 2.0 mi) den)))))))
+          (let [nf    (double n)
+                c1    (frequencies (map #(get a1 %) nodes))
+                c2    (frequencies (map #(get a2 %) nodes))
+                joint (frequencies (map (fn [u] [(get a1 u) (get a2 u)]) nodes))
+                ;; Mutual information from the sparse contingency table: O(n)
+                mi    (reduce-kv (fn [acc [x y] nij]
+                                   (+ acc (* (/ (double nij) nf)
+                                             (math/log (/ (* (double nij) nf)
+                                                          (* (double (get c1 x)) (double (get c2 y))))))))
+                                 0.0
+                                 joint)]
+            (max 0.0 (min 1.0 (/ (* 2.0 mi) den)))))))))
 
 ;; =============================================================================
 ;; Density & Community Density
