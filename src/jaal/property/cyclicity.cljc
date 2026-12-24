@@ -75,16 +75,19 @@
   "Finds the non-trivial SCC (size >= 2, or size 1 with a self-loop) in the
    induced subgraph on vertices `{start-s .. n-1}` that contains the smallest
    vertex index. Returns `[min-v scc-set]` or `nil` if none exists."
-  [adj ^long n ^long start-s]
-  (let [#?(:clj ^ints idx-arr :cljs idx-arr) (csr/make-ints n)
-        #?(:clj ^ints low-arr :cljs low-arr) (csr/make-ints n)
-        #?(:clj ^bytes on-stk :cljs on-stk)  (csr/make-bytes n)
-        #?(:clj ^ints t-stk :cljs t-stk)     (csr/make-ints n)
-        #?(:clj ^ints v-stk :cljs v-stk)     (csr/make-ints n)
-        #?(:clj ^ints k-stk :cljs k-stk)     (csr/make-ints n)]
+  [adj n start-s
+   #?(:clj ^ints idx-arr :cljs idx-arr)
+   #?(:clj ^ints low-arr :cljs low-arr)
+   #?(:clj ^bytes on-stk :cljs on-stk)
+   #?(:clj ^ints t-stk :cljs t-stk)
+   #?(:clj ^ints v-stk :cljs v-stk)
+   #?(:clj ^ints k-stk :cljs k-stk)]
+  (let [n       (long n)
+        start-s (long start-s)]
     (loop [i start-s]
       (when (< i n)
         (aset idx-arr i (int -1))
+        (aset on-stk i (byte 0))
         (recur (inc i))))
     (loop [root     start-s
            timer    0
@@ -259,13 +262,21 @@
                out-edges (:out-edges g)
                adj       (mapv (fn [u]
                                  (mapv #(get node->idx %) (keys (get out-edges u))))
-                               nodes)]
+                               nodes)
+               idx-arr   (csr/make-ints n)
+               low-arr   (csr/make-ints n)
+               on-stk    (csr/make-bytes n)
+               t-stk     (csr/make-ints n)
+               v-stk     (csr/make-ints n)
+               k-stk     (csr/make-ints n)]
            (loop [s      0
                   cycles []]
              (if (or (>= s n)
                      (and (some? max-cycles) (>= (count cycles) max-cycles)))
                cycles
-               (if-let [[min-v comp-set] (least-nontrivial-scc adj n s)]
+               (if-let [[min-v comp-set] (least-nontrivial-scc adj n s
+                                                               idx-arr low-arr on-stk
+                                                               t-stk v-stk k-stk)]
                  (let [comp-adj (reduce (fn [m u]
                                           (assoc m u (filterv #(contains? comp-set %) (nth adj u))))
                                         {}
