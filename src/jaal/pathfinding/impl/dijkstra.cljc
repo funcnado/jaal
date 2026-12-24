@@ -413,46 +413,47 @@
   ([g from to]
    (widest-path g from to {}))
   ([g from to opts]
-   (when (and (model/has-node? g from) (model/has-node? g to))
-     (if (= from to)
-       (path/make-path [from] nil)
-       (let [cmp     (get opts :compare compare)
-             out     (:out-edges g)
-             ;; ::inf represents unbounded initial capacity at source
-             cap-cmp (fn [c1 c2]
-                       (cond
-                         (= c1 c2) 0
-                         (= ::inf c1) 1
-                         (= ::inf c2) -1
-                         :else (cmp c1 c2)))
-             cap-min (fn [c1 c2]
-                       (if (<= (cap-cmp c1 c2) 0) c1 c2))
-             pq-cmp  (fn [[c1 _] [c2 _]] (>= (cap-cmp c1 c2) 0))]
-         (loop [frontier (pq/push (pq/heap pq-cmp) [::inf from])
-                caps     {from ::inf}
-                parents  {}
-                settled  #{}]
-           (when-let [[[cap-u u] rest-pq] (pq/pop frontier)]
-             (cond
-               (= u to)
-               (path/make-path (path/reconstruct-nodes parents from to) cap-u)
+   (let [g (if (csr/csr? g) (csr/to-graph g) g)]
+     (when (and (model/has-node? g from) (model/has-node? g to))
+       (if (= from to)
+         (path/make-path [from] nil)
+         (let [cmp     (get opts :compare compare)
+               out     (:out-edges g)
+               ;; ::inf represents unbounded initial capacity at source
+               cap-cmp (fn [c1 c2]
+                         (cond
+                           (= c1 c2) 0
+                           (= ::inf c1) 1
+                           (= ::inf c2) -1
+                           :else (cmp c1 c2)))
+               cap-min (fn [c1 c2]
+                         (if (<= (cap-cmp c1 c2) 0) c1 c2))
+               pq-cmp  (fn [[c1 _] [c2 _]] (>= (cap-cmp c1 c2) 0))]
+           (loop [frontier (pq/push (pq/heap pq-cmp) [::inf from])
+                  caps     {from ::inf}
+                  parents  {}
+                  settled  #{}]
+             (when-let [[[cap-u u] rest-pq] (pq/pop frontier)]
+               (cond
+                 (= u to)
+                 (path/make-path (path/reconstruct-nodes parents from to) cap-u)
 
-               (contains? settled u)
-               (recur rest-pq caps parents settled)
+                 (contains? settled u)
+                 (recur rest-pq caps parents settled)
 
-               :else
-               (let [settled' (conj settled u)
-                     [pq' caps' parents']
-                     (reduce-kv (fn [[q-acc cs ps] v w]
-                                  (if (contains? settled' v)
-                                    [q-acc cs ps]
-                                    (let [new-cap (cap-min cap-u w)
-                                          prev    (get cs v ::none)]
-                                      (if (or (= ::none prev) (pos? (cap-cmp new-cap prev)))
-                                        [(pq/push q-acc [new-cap v])
-                                         (assoc cs v new-cap)
-                                         (assoc ps v u)]
-                                        [q-acc cs ps]))))
-                                [rest-pq caps parents]
-                                (get out u {}))]
-                 (recur pq' caps' parents' settled'))))))))))
+                 :else
+                 (let [settled' (conj settled u)
+                       [pq' caps' parents']
+                       (reduce-kv (fn [[q-acc cs ps] v w]
+                                    (if (contains? settled' v)
+                                      [q-acc cs ps]
+                                      (let [new-cap (cap-min cap-u w)
+                                            prev    (get cs v ::none)]
+                                        (if (or (= ::none prev) (pos? (cap-cmp new-cap prev)))
+                                          [(pq/push q-acc [new-cap v])
+                                           (assoc cs v new-cap)
+                                           (assoc ps v u)]
+                                          [q-acc cs ps]))))
+                                  [rest-pq caps parents]
+                                  (get out u {}))]
+                   (recur pq' caps' parents' settled')))))))))))
