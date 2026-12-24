@@ -178,31 +178,35 @@
 
 (defn- dinic-dfs
   "Pushes blocking flow along level graph with current-arc pruning (`ptrs`).
+   `ptrs` maps each node to its remaining candidate-neighbor sequence for the
+   current phase (a snapshot of the residual keys at first visit; arcs added
+   later are reverse arcs that never satisfy the level test, and saturated arcs
+   fail the capacity test, so the snapshot is always safe).
    Returns `[pushed res' ptrs']`."
   [res levels ptrs u sink pushed-limit zero add sub cmp]
   (if (= u sink)
     [pushed-limit res ptrs]
     (let [du    (get levels u)
-          nbrs  (vec (keys (get res u {})))
-          n     (count nbrs)]
-      (loop [idx (get ptrs u 0)
-             r   res
-             p   ptrs]
-        (if (>= idx n)
-          [zero r (assoc p u n)]
-          (let [v   (nth nbrs idx)
-                cap (get-in r [u v] zero)]
+          nbrs0 (if (contains? ptrs u)
+                  (get ptrs u)
+                  (seq (keys (get res u {}))))]
+      (loop [nbrs nbrs0
+             r    res
+             p    ptrs]
+        (if-let [v (first nbrs)]
+          (let [cap (get-in r [u v] zero)]
             (if (and (= (get levels v) (inc du))
                      (pos? (cmp cap zero)))
-              (let [limit         (if (or (= ::inf pushed-limit)
-                                          (neg? (cmp cap pushed-limit)))
-                                    cap
-                                    pushed-limit)
-                    [tr r1 p1]    (dinic-dfs r levels (assoc p u idx) v sink limit zero add sub cmp)]
+              (let [limit      (if (or (= ::inf pushed-limit)
+                                       (neg? (cmp cap pushed-limit)))
+                                 cap
+                                 pushed-limit)
+                    [tr r1 p1] (dinic-dfs r levels (assoc p u nbrs) v sink limit zero add sub cmp)]
                 (if (pos? (cmp tr zero))
                   [tr (push-edge-flow r1 u v tr zero add sub cmp) p1]
-                  (recur (inc idx) r1 (assoc p1 u (inc idx)))))
-              (recur (inc idx) r (assoc p u (inc idx))))))))))
+                  (recur (next nbrs) r1 (assoc p1 u (next nbrs)))))
+              (recur (next nbrs) r (assoc p u (next nbrs)))))
+          [zero r (assoc p u nil)])))))
 
 (defn- run-dinic-arrays!
   "Shared primitive-array Dinic BFS/DFS blocking-flow solver over packed
@@ -218,7 +222,9 @@
         t-idx (long t-idx)
         #?(:clj ^ints level :cljs level) (csr/make-ints n)
         #?(:clj ^ints ptr :cljs ptr)     (csr/make-ints n)
-        #?(:clj ^ints q-arr :cljs q-arr) (csr/make-ints n)]
+        #?(:clj ^ints q-arr :cljs q-arr) (csr/make-ints n)
+        #?(:clj ^ints pe :cljs pe)       (csr/make-ints n)
+        inf   #?(:clj Double/POSITIVE_INFINITY :cljs js/Infinity)]
     (letfn [(bfs! []
               (loop [i 0]
                 (when (< i n)
@@ -243,31 +249,45 @@
                                     (recur (aget nxt e) tail)))))]
                     (recur (inc qh) (long qt')))
                   (not= (aget level t-idx) -1))))
-            (dfs! [u pushed]
-              (if (or (== u t-idx) (<= pushed 0.0))
-                pushed
-                (let [du1 (inc (aget level u))]
-                  (loop [e (aget ptr u)]
-                    (if (== e -1)
-                      0.0
-                      (let [v (aget to e)
-                            c (aget cap e)]
-                        (if (and (== (aget level v) du1) (pos? c))
-                          (let [tr (dfs! v (if (< c pushed) c pushed))]
-                            (if (pos? tr)
-                              (do
-                                (aset cap e (- c tr))
-                                (let [re (bit-xor e 1)]
-                                  (aset cap re (+ (aget cap re) tr)))
-                                tr)
-                              (let [ne (aget nxt e)]
-                                (aset ptr u ne)
-                                (recur ne))))
-                          (let [ne (aget nxt e)]
-                            (aset ptr u ne)
-                            (recur ne)))))))))]
-      (let [inf     #?(:clj Double/POSITIVE_INFINITY :cljs js/Infinity)
-            total-d
+            (augment! []
+              ;; Iterative blocking-flow augmentation (explicit arc stack `pe`, no recursion).
+              ;; Finds one s-t path in the level graph using current-arc pointers, pushes
+              ;; the bottleneck along it, and returns the amount pushed (0.0 if none).
+              (loop [d 0]
+                (let [u (long (if (zero? d) s-idx (aget to (aget pe (dec d)))))]
+                  (if (== u t-idx)
+                    (let [b (loop [i 0 m inf]
+                              (if (< i d)
+                                (let [c (aget cap (aget pe i))]
+                                  (recur (inc i) (if (< c m) c m)))
+                                m))]
+                      (loop [i 0]
+                        (when (< i d)
+                          (let [e  (aget pe i)
+                                re (bit-xor e 1)]
+                            (aset cap e (- (aget cap e) b))
+                            (aset cap re (+ (aget cap re) b)))
+                          (recur (inc i))))
+                      b)
+                    (let [du1 (inc (aget level u))
+                          e   (loop [e (aget ptr u)]
+                                (cond
+                                  (== e -1) -1
+                                  (and (== (aget level (aget to e)) du1) (pos? (aget cap e))) e
+                                  :else (let [ne (aget nxt e)]
+                                          (aset ptr u ne)
+                                          (recur ne))))]
+                      (if (== e -1)
+                        (if (zero? d)
+                          0.0
+                          (let [pe-e (aget pe (dec d))
+                                pu   (aget to (bit-xor pe-e 1))]
+                            (aset ptr pu (aget nxt pe-e))
+                            (recur (dec d))))
+                        (do
+                          (aset pe d (int e))
+                          (recur (inc d)))))))))]
+      (let [total-d
             (loop [total 0.0]
               (if-not (bfs!)
                 total
@@ -278,7 +298,7 @@
                       (recur (inc i))))
                   (let [phase-flow
                         (loop [pf 0.0]
-                          (let [pushed (dfs! s-idx inf)]
+                          (let [pushed (augment!)]
                             (if (pos? pushed)
                               (recur (+ pf pushed))
                               pf)))]
