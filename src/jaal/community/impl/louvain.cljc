@@ -12,9 +12,7 @@
 
 (defn- init-rng
   [opts]
-  (rng/create (if (some? (:seed opts))
-                (:seed opts)
-                (rand-int 2147483647))))
+  (rng/from-opts opts))
 
 ;; =============================================================================
 ;; Primitive-Array CSR Fast Path (Zero-Map Hierarchy)
