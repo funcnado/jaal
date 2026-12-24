@@ -2,15 +2,13 @@
   "Infomap information-theoretic community detection optimizing the two-level
    Map Equation L(M) over PageRank random-walk flow (Rosvall & Bergstrom 2008)."
   (:require [clojure.math :as math]
-            [jaal.centrality :as centrality]
             [jaal.community.metrics :as metrics]
+            [jaal.csr :as csr]
             [jaal.internal.rng :as rng]))
 
 (defn- init-rng
   [opts]
-  (rng/create (if (some? (:seed opts))
-                (:seed opts)
-                (rand-int 2147483647))))
+  (rng/from-opts opts))
 
 (def ^:private inv-ln2 (/ 1.0 (math/log 2.0)))
 
@@ -20,14 +18,42 @@
     (* p (math/log p) inv-ln2)
     0.0))
 
+(defn- stationary-distribution
+  "Power-iteration stationary distribution of the weighted random walk with
+   teleportation probability `tau`. Dangling nodes (zero out-weight) teleport
+   uniformly. Unlike `centrality/pagerank`, this honors edge weights, so the
+   flow is consistent with the weighted edge flows used by the Map Equation."
+  [nodes out weight-fn tau max-iters tol]
+  (let [n    (double (count nodes))
+        wout (reduce (fn [m u]
+                       (assoc m u (reduce-kv (fn [s _ w] (+ s (weight-fn w))) 0.0 (get out u))))
+                     {}
+                     nodes)]
+    (loop [p (zipmap nodes (repeat (/ 1.0 n))) i 0]
+      (let [dangling (reduce (fn [s u] (if (pos? (get wout u)) s (+ s (get p u)))) 0.0 nodes)
+            base     (+ (/ tau n) (/ (* (- 1.0 tau) dangling) n))
+            p'       (reduce (fn [acc u]
+                               (let [ow (get wout u)
+                                     pu (get p u)]
+                                 (if (pos? ow)
+                                   (reduce-kv (fn [a v w]
+                                                (update a v + (* (- 1.0 tau) pu (/ (weight-fn w) ow))))
+                                              acc
+                                              (get out u))
+                                   acc)))
+                             (zipmap nodes (repeat base))
+                             nodes)
+            delta    (reduce (fn [s u] (+ s (abs (- (get p' u) (get p u))))) 0.0 nodes)]
+        (if (or (<= delta tol) (>= (inc i) max-iters))
+          p'
+          (recur p' (inc i)))))))
+
 (defn- build-flow-graph
   "Computes steady-state PageRank `p_u` and directed edge flow `f(u -> v)`."
   [g tau max-pr-iters tol weight-fn]
   (let [nodes (vec (keys (:nodes g)))
-        pr    (centrality/pagerank g {:damping        (- 1.0 tau)
-                                      :max-iterations max-pr-iters
-                                      :tolerance      tol})
         out   (:out-edges g)
+        pr    (stationary-distribution nodes out weight-fn tau max-pr-iters tol)
         ;; Transition flow along each outgoing edge
         flows (reduce (fn [m u]
                         (let [nbrs  (get out u)
@@ -86,13 +112,18 @@
    - `:max-iterations` — optimization pass limit (default `100`)
    - `:tolerance`      — minimum code-length improvement (default `1e-6`)
    - `:seed`           — optional integer seed for deterministic node order
-   - `:weight-fn`      — edge weight extractor
+   - `:weight-fn`      — edge weight extractor (also used for the random-walk flow)
+
+   `CSRGraph` inputs are converted with `csr/to-graph` first. Complexity: every
+   candidate move re-evaluates the full Map Equation, so a pass costs roughly
+   O(V * deg * (V + E)); intended for small and medium graphs.
 
    Returns `{:assignments {node cid}, :communities {cid #{nodes}},
             :num-communities k, :code-length L}`."
   ([g] (detect g {}))
-  ([g opts]
-   (let [nodes (vec (keys (:nodes g)))
+  ([g0 opts]
+   (let [g     (if (csr/csr? g0) (csr/to-graph g0) g0)
+         nodes (vec (keys (:nodes g)))
          n     (count nodes)]
      (cond
        (zero? n)
