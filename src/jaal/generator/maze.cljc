@@ -18,9 +18,7 @@
 
 (defn- init-rng
   [opts]
-  (rng/create (if (some? (:seed opts))
-                (:seed opts)
-                (rand-int 2147483647))))
+  (rng/from-opts opts))
 
 (defn- cell-id [r c cols] (+ (* r cols) c))
 (defn- id->rc [id cols] [(quot id cols) (rem id cols)])
