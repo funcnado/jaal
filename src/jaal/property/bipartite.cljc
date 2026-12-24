@@ -4,7 +4,8 @@
    Works on both undirected and directed graphs (treating directed edges as
    undirected adjacency constraints for 2-colorability)."
   (:refer-clojure :exclude [partition])
-  (:require [jaal.internal.queue :as q]))
+  (:require [jaal.internal.queue :as q]
+            [jaal.model :as model]))
 
 (defn- undirected-neighbors
   [g u]
@@ -19,6 +20,7 @@
 
    Time complexity: O(V + E). Space complexity: O(V)."
   [g]
+  (model/ensure-graph! g "bipartite/coloring")
   (loop [remaining (keys (:nodes g))
          colors    {}]
     (if-let [start (first remaining)]
