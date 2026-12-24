@@ -386,6 +386,9 @@
              adj0    (init-undirected-weights g)
              groups0 (reduce (fn [m u] (assoc m u #{u})) {} nodes)
              trials  (get opts :trials (max 2 (long (math/ceil (math/log (double n))))))
+             _       (when-not (and (integer? trials) (pos? trials))
+                       (throw (ex-info (str "Expected positive integer :trials, got: " (pr-str trials))
+                                       {:trials trials})))
              init-st (when (some? (:seed opts)) (rng/create (:seed opts)))]
          (loop [i    0
                 best nil
