@@ -111,4 +111,6 @@
       (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
                    (lp/score-pairs c :bogus [[:a :d]])))
       (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
-                   (lp/predict-links c {:candidates :three-hop}))))))
+                   (lp/predict-links c {:candidates :three-hop})))
+      (is (thrown? #?(:clj clojure.lang.ExceptionInfo :cljs ExceptionInfo)
+                   (lp/predict-links c {:top-k -1}))))))
