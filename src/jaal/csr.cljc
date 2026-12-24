@@ -591,16 +591,23 @@
            :auto (and (pos? total)
                       (if (some? weight-fn)
                         true
-                        (reduce-kv
-                         (fn [_ _ nbrs]
-                           (if (reduce-kv (fn [_ _ w]
-                                            (if (number? w) true (reduced false)))
-                                          true
-                                          nbrs)
-                             true
-                             (reduced false)))
-                         true
-                         out-edges)))
+                        (let [[numeric? other?]
+                              (reduce-kv
+                               (fn [acc _ nbrs]
+                                 (reduce-kv (fn [[nm ot :as a] _ w]
+                                              (cond
+                                                (number? w) (if nm a [true ot])
+                                                (nil? w)    a
+                                                :else       (if ot a [nm w])))
+                                            acc
+                                            nbrs))
+                               [false nil]
+                               out-edges)]
+                          (when (and numeric? (some? other?))
+                            (throw (ex-info (str "Mixed numeric and non-numeric edge weights for CSRGraph; "
+                                                 "supply :weight-fn or :weighted? false: " (pr-str other?))
+                                            {:weight other?})))
+                          numeric?)))
            (throw (ex-info (str "Invalid :weighted? option: " (pr-str weighted-opt))
                            {:weighted? weighted-opt})))
          #?(:clj ^ints out-t :cljs out-t)    (make-ints total)
@@ -662,15 +669,18 @@
     ;; Pass 1: validate indices and count degrees
     (loop [i 0]
       (when (< i ec)
-        (let [e (nth edge-vec i)
-              u (int (nth e 0))
-              v (int (nth e 1))]
-          (when (or (neg? u) (>= u n) (neg? v) (>= v n))
-            (throw (ex-info (str "Edge endpoint out of dense range [0, " n "): " [u v])
+        (let [e  (nth edge-vec i)
+              ru (nth e 0)
+              rv (nth e 1)]
+          (when-not (and (integer? ru) (integer? rv)
+                         (>= ru 0) (< ru n) (>= rv 0) (< rv n))
+            (throw (ex-info (str "Edge endpoint out of dense range [0, " n "): " [ru rv])
                             {:edge e :n n})))
-          (aset degs u (int (inc (aget degs u))))
-          (when (and undir? (not= u v))
-            (aset degs v (int (inc (aget degs v))))))
+          (let [u (int ru)
+                v (int rv)]
+            (aset degs u (int (inc (aget degs u))))
+            (when (and undir? (not= u v))
+              (aset degs v (int (inc (aget degs v)))))))
         (recur (inc i))))
     ;; Prefix sums
     (let [total (loop [i 0 acc 0]
@@ -860,7 +870,9 @@
     (- (aget off (inc u)) (aget off u))))
 
 (defn in-degree-idx
-  "Returns the in-degree of dense vertex index `u` (requires bidirectional CSR). O(1)."
+  "Returns the in-degree of dense vertex index `u`. O(1) on bidirectional CSR;
+   otherwise rebuilds the incoming arrays on EVERY call (O(V + E)). Call
+   `ensure-bidirectional` once up front when querying in a loop."
   ^long [csr ^long u]
   (let [bi (if (bidirectional? csr) csr (ensure-bidirectional csr))
         #?(:clj ^ints off :cljs off) (:in-offsets bi)]
@@ -1003,7 +1015,9 @@
     {}))
 
 (defn predecessors
-  "Returns a map `{src weight}` of incoming neighbors of `id` (weight `1` if unweighted)."
+  "Returns a map `{src weight}` of incoming neighbors of `id` (weight `1` if unweighted).
+   On a non-bidirectional CSR this rebuilds the incoming arrays per call; use
+   `ensure-bidirectional` once before looping."
   [csr id]
   (if-let [u (node->idx csr id)]
     (let [bi (ensure-bidirectional csr)]
@@ -1027,7 +1041,9 @@
     []))
 
 (defn predecessor-ids
-  "Returns a vector of incoming neighbor node IDs of `id`."
+  "Returns a vector of incoming neighbor node IDs of `id`.
+   On a non-bidirectional CSR this rebuilds the incoming arrays per call; use
+   `ensure-bidirectional` once before looping."
   [csr id]
   (if-let [u (node->idx csr id)]
     (let [bi (ensure-bidirectional csr)]
