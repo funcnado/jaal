@@ -2,7 +2,7 @@
 
 All notable changes to Jaal will be documented in this file.
 
-## Unreleased
+## 0.4.0 — 2026-12-24
 
 ### Added
 - **Personalized PageRank (`jaal.centrality`)**: Added `:personalization` teleportation-vector support to `pagerank` and a `personalized-pagerank` helper accepting `{node weight}` maps or seed collections, with zero-repack `CSRGraph` support.
@@ -12,6 +12,19 @@ All notable changes to Jaal will be documented in this file.
 - **Negative-Cycle Witness (`jaal.pathfinding`)**: Added `negative-cycle` to Bellman-Ford, extracting a simple negative-weight cycle `{:nodes [v0 ... v0], :weight total}` either globally or reachable from a given source.
 - **Chordal Exact Algorithms & SDL Coloring (`jaal.property`)**: Added linear-time `chordal-coloring`, `chordal-max-clique`, and `chordal-max-independent-set` via Perfect Elimination Ordering, plus $O(V + E)$ Smallest-Degree-Last greedy coloring (`coloring-sdl`).
 - **Fundamental Cycle Basis & Girth (`jaal.property`)**: Added BFS spanning-forest `cycle-basis` for undirected graphs (yielding exact cyclomatic rank $E - V + C$) and pruned per-vertex BFS `girth` for undirected and directed graphs.
+
+### Changed & Performance
+- **Stack-Safe Iterative Dinic (`jaal.flow`)**: Replaced recursive DFS in array-backed Dinic (`dinic-csr-fast` and `dinic-numeric-fast`) with an explicit arc-stack iterative augmentation loop (safe on 100k+ node chains), and fixed generic Dinic current-arc pointers to snapshot remaining neighbors per phase.
+- **Linear-Time NMI (`jaal.community`)**: Rewrote `nmi` mutual information to use a single-pass sparse contingency table ($O(n)$) instead of pairwise community set filtering, clamping outputs to `[0.0, 1.0]`.
+- **Fail-Fast `Graph` Guards (`jaal.model`)**: Added `graph?` and `ensure-graph!` guards across `jaal.model` (and direct `Graph`-only entry points in `bipartite`, `io.matrix`, and `io.tgf`) so passing a `CSRGraph`, `DAG`, or `MultiGraph` fails fast with a conversion hint instead of silently treating dense CSRs as empty graphs.
+- **Shared PRNG Helper (`jaal.internal.rng`)**: Consolidated duplicate seed initialization across community, generator, and approximation namespaces onto `rng/from-opts`.
+- **Simple-Cycles Scratch Reuse (`jaal.property`)**: Reused Tarjan scratch arrays across `simple-cycles` iterations to avoid $O(V^2)$ temporary array allocations.
+
+### Fixed
+- **CSRGraph Parity**: Fixed `CSRGraph` handling in `jaal.centrality` (`betweenness`, `edge-betweenness`), `jaal.pathfinding` (`widest-path`), `jaal.traversal` (`lexicographical-topological-sort`), `jaal.property` (`planar?`, `planar-embedding`, `kuratowski-witness`), and `jaal.community` (`infomap`), and avoided repeated CSC rebuilds in ancestor `reachability-counts` on non-bidirectional CSR graphs.
+- **CSR Validation (`jaal.csr`)**: Validated dense `from-edges` endpoints before `int` coercion (preventing float truncation / JS 32-bit wrap) and rejected mixed numeric/non-numeric edge weights under `:weighted? :auto`.
+- **Community Detection (`jaal.community`)**: Honored edge weights in Infomap's stationary distribution, kept the current label on ties in Label Propagation for proper early stopping, validated positive `:min-gain` in Leiden, and threaded PRNG state through Leiden's map refinement phase.
+- **Flow & Link Prediction (`jaal.flow`, `jaal.link-prediction`)**: Detected zero-demand negative-cost cycles in `successive-shortest-path`, validated positive `:trials` in `karger-stein`, and validated non-negative `:top-k` in `predict-links`.
 
 ## 0.3.0 — 2026-12-10
 
