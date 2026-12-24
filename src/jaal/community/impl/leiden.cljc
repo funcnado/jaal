@@ -13,9 +13,7 @@
 
 (defn- init-rng
   [opts]
-  (rng/create (if (some? (:seed opts))
-                (:seed opts)
-                (rand-int 2147483647))))
+  (rng/from-opts opts))
 
 ;; =============================================================================
 ;; Primitive-Array CSR Fast Path (Leiden)
@@ -526,13 +524,13 @@
 
 (defn- refine-partition
   [adj degs two-m gamma coarse-asgn st]
-  (let [groups (reduce-kv (fn [m u c] (update m c (fnil conj []) u)) {} coarse-asgn)]
-    (first
-     (reduce (fn [[ref-acc next-cid s] subset]
-               (let [[sub-ref next-cid' s'] (refine-subset adj degs two-m gamma subset next-cid s)]
-                 [(merge ref-acc sub-ref) next-cid' s']))
-             [{} 0 st]
-             (vals groups)))))
+  (let [groups (reduce-kv (fn [m u c] (update m c (fnil conj []) u)) {} coarse-asgn)
+        [ref-asgn _ st'] (reduce (fn [[ref-acc next-cid s] subset]
+                                   (let [[sub-ref next-cid' s'] (refine-subset adj degs two-m gamma subset next-cid s)]
+                                     [(merge ref-acc sub-ref) next-cid' s']))
+                                 [{} 0 st]
+                                 (vals groups))]
+    [ref-asgn st']))
 
 ;; =============================================================================
 ;; Phase 3: Aggregate & Connected-Component Final Guard
@@ -586,12 +584,20 @@
   [orig-asgn super-asgn]
   (reduce-kv (fn [m u c] (assoc m u (get super-asgn c))) {} orig-asgn))
 
+(defn- validate-opts!
+  [opts]
+  (let [mg (get opts :min-gain 1e-7)]
+    (when-not (and (number? mg) (pos? mg))
+      (throw (ex-info (str ":min-gain must be a positive number, got: " (pr-str mg))
+                      {:min-gain mg})))))
+
 (defn detect-hierarchical
   "Runs full hierarchical Leiden community detection, returning
    `{:levels [level-0-result ... final-result]}` where every community at every
    level is guaranteed internally connected."
   ([g] (detect-hierarchical g {}))
   ([g opts]
+   (validate-opts! opts)
    (if (csr/csr? g)
      (csr-detect-hierarchical g opts)
      (let [nodes (vec (keys (:nodes g)))]
@@ -621,7 +627,7 @@
                  (if (or (>= lvl max-levels)
                          (= num-coarse (count cur-adj)))
                    {:levels levels'}
-                   (let [ref-raw   (refine-partition cur-adj degs two-m gamma coarse-norm st1)
+                   (let [[ref-raw st2] (refine-partition cur-adj degs two-m gamma coarse-norm st1)
                          ref-norm  (:assignments (metrics/normalize-partition ref-raw))
                          num-ref   (count (set (vals ref-norm)))]
                      (if (= num-ref (count cur-adj))
@@ -630,7 +636,7 @@
                        (let [next-adj  (aggregate-adj cur-adj ref-norm)
                              next-init (reduce-kv (fn [m u rc] (assoc m rc (get coarse-norm u))) {} ref-norm)
                              next-orig (compose-assignments orig-asgn ref-norm)]
-                         (recur (inc lvl) next-adj next-init next-orig levels' st1))))))))))))))
+                         (recur (inc lvl) next-adj next-init next-orig levels' st2))))))))))))))
 
 (defn detect
   "Detects communities using the Leiden algorithm (guaranteed connected
